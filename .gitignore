@@ -1,0 +1,15 @@
+# 의존성 (npm install로 복원)
+node_modules/
+
+# 빌드 결과물
+dist/
+
+# 압축 해제된 앱 바이너리 (대용량, 설치 파일에서 다시 추출 가능)
+app/
+
+# 설치 파일 / 실행 파일
+*.exe
+*.blockmap
+
+# IDE
+.idea/
