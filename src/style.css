@@ -98,6 +98,11 @@ body.locked header { -webkit-app-region: no-drag; cursor: default; }
 .term .xterm { cursor: text; }
 .term .xterm-viewport::-webkit-scrollbar { width: 8px; }
 .term .xterm-viewport::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.readme-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 18px 10px; border-top: 1px solid var(--line); background: var(--side); font-size: 12px; }
+.readme-bar .rb-title { color: var(--muted); margin-right: 4px; }
+.readme-bar .rb-chip { padding: 2px 10px; border-radius: 999px; background: var(--chip); border-color: transparent; color: var(--text); font-size: 12px; }
+.readme-bar .rb-chip:hover { background: var(--accent-soft); color: var(--accent); }
+body[data-theme="black"] .readme-bar .rb-chip:hover { color: #fff; }
 .exited { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: color-mix(in srgb, var(--bg) 90%, transparent); color: var(--sub); }
 
 .composer-wrap { padding: 6px 18px 14px; }
@@ -159,9 +164,9 @@ body.locked .strip { -webkit-app-region: no-drag; cursor: default; }
 /* ---------- 파일 보기 ---------- */
 .file-view { overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font: 14px/1.55 "Pretendard", "Segoe UI", "Malgun Gothic", sans-serif; }
 .file-view.fill { overflow: hidden; }
-.file-view::-webkit-scrollbar, #fileEditor::-webkit-scrollbar, nav::-webkit-scrollbar { width: 8px; height: 8px; }
-.file-view::-webkit-scrollbar-thumb, #fileEditor::-webkit-scrollbar-thumb, nav::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
-.file-view::-webkit-scrollbar-track, #fileEditor::-webkit-scrollbar-track, nav::-webkit-scrollbar-track, .file-view::-webkit-scrollbar-corner { background: transparent; }
+.file-view::-webkit-scrollbar, #fileEditor::-webkit-scrollbar, nav::-webkit-scrollbar, .md pre::-webkit-scrollbar { width: 8px; height: 8px; }
+.file-view::-webkit-scrollbar-thumb, #fileEditor::-webkit-scrollbar-thumb, nav::-webkit-scrollbar-thumb, .md pre::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.file-view::-webkit-scrollbar-track, #fileEditor::-webkit-scrollbar-track, nav::-webkit-scrollbar-track, .md pre::-webkit-scrollbar-track, .file-view::-webkit-scrollbar-corner { background: transparent; }
 .file-view.center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--sub); padding: 16px; }
 .file-view img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .file-view.checker { background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }

@@ -67,7 +67,7 @@ context-pin/
 <rootDir>\                 ← 사용자가 처음에 고른 폴더. "그룹 없음" 세션의 작업 폴더
 └─ groups\
    ├─ README\               ← rootDir마다 한 번 만드는 커스텀 안내 그룹 (지우면 다시 안 만듦)
-   │  ├─ README.md          ← 실제 내용: 사용법, 소스 위치, "AI가 고칠 때 지킬 것"
+   │  ├─ README.md          ← 실제 내용: 할 수 있는 것 3가지, 소스 코드 링크, 사용법, 커스텀 규칙, 피드백 보내기
    │  ├─ AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md ← README.md를 가리키기만 하는 안내 (CLAUDE.md는 @README.md로 불러옴)
    │  └─ 커스텀-기록.md      ← AI가 고친 내용을 적는 곳 (AI가 만듦, 업데이트 후 다시 적용용)
    └─ <그룹 이름>\         ← 그룹 세션의 작업 폴더. 사이드바 트리의 루트
@@ -104,6 +104,12 @@ context-pin/
         - GROK.md: 커뮤니티 grok-cli
       새 CLI를 지원하려면 이 배열에 파일 이름을 더한다.
     - 안내 파일 첫 줄은 `POINTER_TITLE`("# ContextPin 커스텀 안내")이다. `isOurGuide`의 옛 표시(`# ContextPin 홈` 등)와 겹치면 `cleanAllLegacy`가 지우므로 바꿀 때 주의한다. `cleanAllLegacy`는 README 그룹을 건너뛴다.
+    - README.md가 안내하는 사용자 요청은 세 가지다: "프로그램 사용법 알려줘", "프로그램 커스터마이징 해줘", "개발자에게 피드백을 보내줘".
+      안내 파일(`pointerText`)도 이 세 가지를 README.md의 어느 절로 처리할지 가리킨다.
+    - 소스 코드 링크 `SOURCE_URL`(https://github.com/kkkj0410/context-pin), 피드백 주소 `FEEDBACK_URL`(POST `{"message": "..."}`).
+    - 피드백은 앱이 직접 보내지 않는다. AI가 README.md의 규칙대로 보낸다: 내용 정리 → 사용자 확인 → 개인 정보 빼기 → `[ContextPin <버전>]` 머리말.
+      명령은 `ConvertTo-Json` + `[Text.Encoding]::UTF8.GetBytes`로 보낸다.
+      Windows PowerShell 5.1의 `Invoke-RestMethod -Body '<문자열>'`은 한글을 `?`로 바꿔 보낸다 (로컬 에코 서버로 확인함).
     - `ensureSourceBackup`: 패키지된 설치본에서 `src.original`이 없으면 `src`를 복사한다. 재설치하면 설치 폴더가 바뀌어 새 원본으로 다시 만들어진다.
     - 커스텀 안내는 `programInfo()`로 갈린다: 설치본(asar 아님)은 `app.getAppPath()/src` 경로를 적는다.
       포터블(`PORTABLE_EXECUTABLE_DIR`)은 매번 임시 폴더에 풀려서 커스텀이 안 된다고 적고 설치본 경로를 안내한다.
@@ -114,6 +120,8 @@ context-pin/
     - `session.startedAsHome`, `session.createdGroup`은 "그룹 없음" 자동 선택 규칙에 쓴다.
     - 시작 안내 문구는 `sessionBanner()`를 `powershell -NoExit -Command "Write-Host ..."`로 출력한다.
       xterm에 미리 쓰면 ConPTY가 시작하면서 화면을 지워 사라진다 (0.9.0까지의 버그, 2.5초 뒤 사라지는 것을 버퍼로 확인함).
+    - README 그룹 전용 안내는 터미널 출력이 아니라 터미널 아래 고정 막대(`#readmeBar`)다. `state.readmeGroup`과 지금 그룹이 같을 때만 보인다.
+      막대의 세 문구는 누르면 클립보드로 복사된다.
 - **바탕화면 고정 (Windows 전용)**: `koffi`로 user32.dll을 호출한다.
     - `SetWindowLongPtrW(GWLP_HWNDPARENT, Progman)`으로 창의 소유자를 바탕화면 창으로 바꾸고, `SetWindowPos(HWND_BOTTOM)`으로 맨 아래에 놓는다.
       효과: 작업표시줄에 안 나오고, Win+D에도 남고, 다른 창 뒤에 깔린다.

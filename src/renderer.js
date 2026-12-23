@@ -148,6 +148,7 @@ function render() {
   $('lockMark').classList.toggle('hidden', !state.locked);
   $('empty').classList.toggle('hidden', !!state.rootDir);
   $('noneItem').classList.toggle('active', state.active === null);
+  $('readmeBar').classList.toggle('hidden', !state.active || state.active !== state.readmeGroup);
 
   const list = $('groupList');
   list.innerHTML = '';
@@ -245,6 +246,15 @@ async function select(name) {
 }
 
 $('noneItem').addEventListener('click', () => select(null));
+
+// README 그룹 하단 안내: 문구를 누르면 복사 (AI 입력창에 붙여 넣기용)
+for (const chip of document.querySelectorAll('#readmeBar .rb-chip')) {
+  chip.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(chip.textContent);
+    toast(`"${chip.textContent}" 복사했어요. AI에게 붙여 넣으세요 (Ctrl+V).`);
+    term.focus();
+  });
+}
 
 async function deleteGroup(name) {
   const r = await safe(() => window.cp.groupDelete(name));

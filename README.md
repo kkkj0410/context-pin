@@ -45,6 +45,11 @@ README 그룹에서 AI(claude, codex, gemini, agy, opencode, grok, qwen 등)를 
 README 그룹에는 각 AI가 자동으로 읽는 안내 파일(AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md)이 있어서, AI가 README.md를 읽고 소스 위치와 규칙을 알게 됩니다.
 고친 뒤 앱이 안 켜지면 같은 위치의 `src.original`(처음 실행 때 만든 원본 백업)을 `src`에 덮어쓰면 됩니다.
 
+README 그룹을 고르면 터미널 아래에 AI에게 할 수 있는 말 세 가지가 보입니다: **프로그램 사용법 알려줘 / 프로그램 커스터마이징 해줘 / 개발자에게 피드백을 보내줘**.
+피드백은 AI가 내용을 정리해 보여주고, 확인을 받은 뒤 개발자에게 보냅니다.
+
+소스 코드: https://github.com/kkkj0410/context-pin
+
 다시 설치하거나 업데이트하면 고친 내용이 사라지니 따로 복사해 두세요.
 포터블 버전은 실행할 때마다 임시 폴더에 새로 풀리기 때문에 커스텀할 수 없습니다.
 
