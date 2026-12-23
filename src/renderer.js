@@ -117,9 +117,7 @@ window.cp.onPtyExit(() => $('exited').classList.remove('hidden'));
 async function newSession() {
   term.reset();
   $('exited').classList.add('hidden');
-  const g = state.active;
-  term.write(`\x1b[90m● ${g ? `컨텍스트 그룹: ${g}` : '컨텍스트 그룹 없음'} · 새 세션\r\n` +
-    `  claude, agy, opencode 등을 입력해 AI를 시작하세요.\x1b[0m\r\n\r\n`);
+  // 안내 문구는 main.js(sessionBanner)에서 PowerShell이 출력한다
   doFit();
   await safe(() => window.cp.sessionStart(term.cols, term.rows));
   term.focus();

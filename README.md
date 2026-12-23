@@ -41,7 +41,9 @@
 
 설치 버전은 프로그램 소스가 `%LOCALAPPDATA%\Programs\ContextPin\resources\app\src\`에 그대로 들어 있습니다.
 이 폴더의 파일을 고치고 ContextPin을 다시 시작하면 바뀐 대로 동작합니다.
-README 그룹에서 AI에게 바꾸고 싶은 기능을 말하면 이 폴더를 고쳐 줄 수 있습니다.
+README 그룹에서 AI(claude, codex, gemini, agy, opencode, grok, qwen 등)를 켜고 바꾸고 싶은 기능을 말하면 됩니다.
+README 그룹에는 각 AI가 자동으로 읽는 안내 파일(AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md)이 있어서, AI가 README.md를 읽고 소스 위치와 규칙을 알게 됩니다.
+고친 뒤 앱이 안 켜지면 같은 위치의 `src.original`(처음 실행 때 만든 원본 백업)을 `src`에 덮어쓰면 됩니다.
 
 다시 설치하거나 업데이트하면 고친 내용이 사라지니 따로 복사해 두세요.
 포터블 버전은 실행할 때마다 임시 폴더에 새로 풀리기 때문에 커스텀할 수 없습니다.

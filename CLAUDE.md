@@ -15,8 +15,9 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 2. **AI가 자동으로 읽는 안내 파일을 만들지 않는다.** CLAUDE.md, AGENTS.md, GEMINI.md를 만들면 AI가 답할 때 그 내용까지 신경 써서 문제가 됐다.
    그래서 컨텍스트 범위는 "작업 폴더 = 그룹 폴더"로만 정한다.
    이전 버전이 만든 안내 파일은 실행할 때 자동으로 지운다 (`cleanAllLegacy`).
-   예외: 사용자 요청(0.10.0)으로 rootDir마다 한 번 `groups/README/README.md`를 만든다. 사용법과 커스텀(소스 위치) 안내다.
-   README.md는 AI CLI가 자동으로 읽는 파일이 아니고, README 그룹을 골랐을 때만 그 폴더에 있다.
+   예외: 사용자 요청(0.10.0)으로 rootDir마다 한 번 `groups/README/`를 만든다. 사용법과 커스텀(소스 위치·규칙) 안내다.
+   여기에는 AI가 자동으로 읽는 안내 파일도 일부러 둔다. 이 그룹의 목적이 "AI가 README를 읽고 ContextPin을 고치게 하는 것"이기 때문이다.
+   CLI는 작업 폴더와 그 위 폴더의 안내 파일만 읽으므로 다른 그룹에는 영향이 없다.
 3. **그룹 = 폴더.** 앱의 상태는 파일 시스템이 기준이다. 탐색기에서 폴더를 바꿔도 `fs.watch`로 감지해서 목록에 반영한다.
 
 ## 그룹·세션 규칙 (사용자와 합의한 사양, 바꾸지 말 것)
@@ -65,12 +66,16 @@ context-pin/
 ```
 <rootDir>\                 ← 사용자가 처음에 고른 폴더. "그룹 없음" 세션의 작업 폴더
 └─ groups\
-   ├─ README\README.md     ← rootDir마다 한 번 만드는 사용법·커스텀 안내 (지우면 다시 안 만듦)
+   ├─ README\               ← rootDir마다 한 번 만드는 커스텀 안내 그룹 (지우면 다시 안 만듦)
+   │  ├─ README.md          ← 실제 내용: 사용법, 소스 위치, "AI가 고칠 때 지킬 것"
+   │  ├─ AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md ← README.md를 가리키기만 하는 안내 (CLAUDE.md는 @README.md로 불러옴)
+   │  └─ 커스텀-기록.md      ← AI가 고친 내용을 적는 곳 (AI가 만듦, 업데이트 후 다시 적용용)
    └─ <그룹 이름>\         ← 그룹 세션의 작업 폴더. 사이드바 트리의 루트
       ├─ *.md, *.json, 이미지, PDF 등 (형식 제한 없음)
       └─ 하위 폴더 허용
 %APPDATA%\context-pin\config.json   ← 설정
-%LOCALAPPDATA%\Programs\ContextPin\resources\app\src\   ← 설치된 앱의 소스 (asar 아님, 고치면 재시작 후 반영)
+%LOCALAPPDATA%\Programs\ContextPin\resources\app\src\            ← 설치된 앱의 소스 (asar 아님, 고치면 재시작 후 반영)
+%LOCALAPPDATA%\Programs\ContextPin\resources\app\src.original\   ← 첫 실행 때 만드는 원본 백업 (망가지면 src에 덮어쓰기)
 ```
 
 `groups/` 안에서 `.`이나 `_`로 시작하는 폴더는 무시한다.
@@ -90,7 +95,16 @@ context-pin/
     - `contextPath`: 그룹 폴더 밖으로 나가는 경로를 막는다.
     - `textLike`: 확장자(`TEXT_EXT`)로 글 파일을 정하고, 모르는 확장자는 앞 4KB에 NUL이 없으면 글 파일로 본다 (LICENSE, Makefile 등).
     - `readTree`는 `stat`에 실패한 파일(잠김 등)을 건너뛴다. 하나 때문에 목록 전체가 깨지지 않게.
-- **README 그룹**: `seedReadme`/`readmeText`. `watchRoot`에서 knownGroups를 채우기 전에 만든다 (자동 선택 대상이 되지 않게).
+- **README 그룹**: `seedReadme`/`readmeText`/`pointerText`. `watchRoot`에서 knownGroups를 채우기 전에 만든다 (자동 선택 대상이 되지 않게).
+    - `POINTER_FILES`와 CLI 대응 (2026-12 각 도구 문서 기준)
+        - AGENTS.md: Codex(ChatGPT), opencode, agy, Grok Build(xAI 공식), Crush
+        - CLAUDE.md: Claude Code
+        - GEMINI.md: Gemini CLI, agy
+        - QWEN.md: Qwen Code
+        - GROK.md: 커뮤니티 grok-cli
+      새 CLI를 지원하려면 이 배열에 파일 이름을 더한다.
+    - 안내 파일 첫 줄은 `POINTER_TITLE`("# ContextPin 커스텀 안내")이다. `isOurGuide`의 옛 표시(`# ContextPin 홈` 등)와 겹치면 `cleanAllLegacy`가 지우므로 바꿀 때 주의한다. `cleanAllLegacy`는 README 그룹을 건너뛴다.
+    - `ensureSourceBackup`: 패키지된 설치본에서 `src.original`이 없으면 `src`를 복사한다. 재설치하면 설치 폴더가 바뀌어 새 원본으로 다시 만들어진다.
     - 커스텀 안내는 `programInfo()`로 갈린다: 설치본(asar 아님)은 `app.getAppPath()/src` 경로를 적는다.
       포터블(`PORTABLE_EXECUTABLE_DIR`)은 매번 임시 폴더에 풀려서 커스텀이 안 된다고 적고 설치본 경로를 안내한다.
 - **cpfile 프로토콜**: `cpfile://local/<그룹>/<상대 경로>` → 그룹 폴더의 파일. 이미지·PDF·소리·영상 미리보기용.
@@ -98,6 +112,8 @@ context-pin/
     - `cleanGroupName`: Windows에서 쓸 수 없는 문자를 거른다.
 - **세션**: pty는 하나(`session.pty`)만 있다. `startSession`에서 `@lydell/node-pty`로 `powershell.exe -NoLogo`를 띄운다. `killSession`으로 끈다.
     - `session.startedAsHome`, `session.createdGroup`은 "그룹 없음" 자동 선택 규칙에 쓴다.
+    - 시작 안내 문구는 `sessionBanner()`를 `powershell -NoExit -Command "Write-Host ..."`로 출력한다.
+      xterm에 미리 쓰면 ConPTY가 시작하면서 화면을 지워 사라진다 (0.9.0까지의 버그, 2.5초 뒤 사라지는 것을 버퍼로 확인함).
 - **바탕화면 고정 (Windows 전용)**: `koffi`로 user32.dll을 호출한다.
     - `SetWindowLongPtrW(GWLP_HWNDPARENT, Progman)`으로 창의 소유자를 바탕화면 창으로 바꾸고, `SetWindowPos(HWND_BOTTOM)`으로 맨 아래에 놓는다.
       효과: 작업표시줄에 안 나오고, Win+D에도 남고, 다른 창 뒤에 깔린다.

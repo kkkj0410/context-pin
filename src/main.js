@@ -443,6 +443,14 @@ function killSession() {
   session.pty = null;
   if (p) { try { p.kill(); } catch {} }
 }
+function sessionBanner() {
+  const g = session.group;
+  const lines = [g ? `● 컨텍스트 그룹: ${g} · 새 세션` : '● 컨텍스트 그룹 없음 · 새 세션', '  claude, agy, opencode 등을 입력해 AI를 시작하세요.'];
+  if (g === README_GROUP) lines.push(
+    '  이 그룹에서는 AI가 README.md(사용법·커스텀 안내)를 읽고 ContextPin 자체를 고칠 수 있어요.',
+    '  바꾸고 싶은 기능을 말하세요. 처음에 "README.md 읽었어?"라고 확인하면 확실합니다.');
+  return [...lines, ''];
+}
 function startSession(cols, rows) {
   killSession();
   // 그룹 세션은 그 그룹 폴더에서, "그룹 없음"은 최상위 폴더에서 시작
@@ -451,7 +459,9 @@ function startSession(cols, rows) {
   session.startedAsHome = session.group === null;
   session.createdGroup = false;
   const shellFile = IS_WIN ? 'powershell.exe' : (process.env.SHELL || 'bash');
-  const p = pty.spawn(shellFile, IS_WIN ? ['-NoLogo'] : [], {
+  // 안내 문구는 PowerShell이 직접 출력한다. 화면(xterm)에 미리 써 두면 ConPTY가 시작하면서 화면을 지워 사라진다.
+  const psArgs = ['-NoLogo', '-NoExit', '-Command', sessionBanner().map(l => `Write-Host '${l.replace(/'/g, "''")}' -ForegroundColor DarkGray`).join('; ')];
+  const p = pty.spawn(shellFile, IS_WIN ? psArgs : [], {
     name: 'xterm-256color',
     cols: Math.max(20, cols | 0) || 100,
     rows: Math.max(5, rows | 0) || 30,
@@ -666,7 +676,8 @@ handle('state', () => ({
   opacity: config.opacity,
   fontSize: config.fontSize,
   autoStart: config.autoStart,
-  maximized: !!(win && win.isMaximized())
+  maximized: !!(win && win.isMaximized()),
+  readmeGroup: README_GROUP
 }));
 
 handle('choose-root', async () => {
