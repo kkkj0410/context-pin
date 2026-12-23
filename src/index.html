@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: cpfile:; media-src cpfile:; frame-src cpfile:; object-src cpfile:">
   <title>ContextPin</title>
   <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
   <link rel="stylesheet" href="style.css">
@@ -14,7 +14,6 @@
       <span id="lockMark" class="lock hidden" title="위치 잠금 중">🔒</span>
       <span class="spacer"></span>
       <button id="passBtn" class="ghost icon" title="통과 모드: 클릭이 뒤의 바탕화면으로 지나감 (Ctrl+Alt+Space로 돌아오기)">◐</button>
-      <button id="collapseBtn" class="ghost icon" title="접기">⇥</button>
       <button id="settingsBtn" class="ghost icon" title="설정">⚙</button>
     </div>
     <button id="rootBtn" class="root" title="그룹들이 저장되는 폴더">폴더 선택…</button>
@@ -41,6 +40,11 @@
       <span class="spacer"></span>
       <button id="resetBtn" class="ghost" title="터미널을 끄고 이 그룹으로 새 세션 시작">↻ 리셋</button>
       <button id="folderBtn" class="ghost" title="탐색기에서 열기">폴더 열기</button>
+      <div class="winctl">
+        <button id="minBtn" class="wbtn" title="줄이기 (가로 막대로)"><svg viewBox="0 0 12 12"><path d="M2 6.5h8"/></svg></button>
+        <button id="maxBtn" class="wbtn" title="키우기"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg></button>
+        <button id="closeBtn" class="wbtn close" title="닫기 (ContextPin 종료)"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+      </div>
     </header>
 
     <div class="term-wrap">
@@ -67,9 +71,12 @@
         </div>
         <span class="spacer"></span>
         <span id="fileState" class="subtitle"></span>
+        <button id="fileModeBtn" class="ghost hidden">편집</button>
+        <button id="fileExtBtn" class="ghost" title="기본 프로그램으로 열기">외부에서 열기</button>
         <button id="fileClose" class="ghost">닫기</button>
       </div>
       <textarea id="fileEditor" spellcheck="false"></textarea>
+      <div id="fileView" class="file-view hidden"></div>
     </div>
   </div>
 
@@ -90,11 +97,16 @@
     </div>
   </div>
 
-  <!-- 접힌 상태 -->
+  <!-- 줄인 상태: 가로 막대 -->
   <div id="strip" class="strip hidden">
-    <button id="expandBtn" class="ghost icon" title="펼치기">⇤</button>
-    <button id="stripPassBtn" class="ghost icon" title="통과 모드 (Ctrl+Alt+Space)">◐</button>
+    <span class="logo">ContextPin</span>
     <div id="stripGroup" class="strip-group"></div>
+    <span class="spacer"></span>
+    <button id="stripPassBtn" class="ghost icon" title="통과 모드 (Ctrl+Alt+Space)">◐</button>
+    <div class="winctl">
+      <button id="expandBtn" class="wbtn" title="원래 크기로"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg></button>
+      <button id="stripCloseBtn" class="wbtn close" title="닫기 (ContextPin 종료)"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+    </div>
   </div>
 
   <!-- 통과 모드 안내 -->

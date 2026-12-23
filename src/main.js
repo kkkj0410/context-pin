@@ -1,15 +1,23 @@
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, screen, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, screen, globalShortcut, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const pty = require('@lydell/node-pty');
 
 const IS_WIN = process.platform === 'win32';
 // 이전 버전이 만들던 안내 파일들 (이제 만들지 않고, 남아 있으면 정리한다)
 const LEGACY_GUIDES = ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md'];
 const LEGACY_HOME = '_home';
-const TEXT_EXT = new Set(['md', 'txt', 'json', 'yaml', 'yml', 'csv', 'tsv', 'xml', 'html', 'css', 'js', 'ts', 'jsx', 'tsx',
-  'java', 'kt', 'py', 'sql', 'sh', 'ps1', 'toml', 'ini', 'properties', 'gradle', 'go', 'rs', 'c', 'cpp', 'h', 'log']);
+const TEXT_EXT = new Set(['md', 'markdown', 'txt', 'json', 'jsonc', 'yaml', 'yml', 'csv', 'tsv', 'xml', 'html', 'htm', 'css', 'scss', 'less',
+  'js', 'mjs', 'cjs', 'ts', 'jsx', 'tsx', 'vue', 'svelte', 'java', 'kt', 'kts', 'py', 'rb', 'php', 'cs', 'swift', 'dart', 'lua', 'r',
+  'sql', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'toml', 'ini', 'cfg', 'conf', 'env', 'properties', 'gradle', 'go', 'rs',
+  'c', 'cc', 'cpp', 'h', 'hpp', 'log', 'srt', 'tex', 'rst', 'adoc', 'gitignore', 'dockerfile']);
 const MAX_TEXT = 1024 * 1024;
+
+// 그룹 안의 파일을 화면(이미지·PDF·영상 미리보기)에서 열 때 쓰는 주소: cpfile://local/<그룹>/<상대 경로>
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'cpfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+]);
 
 let win = null;
 let tray = null;
@@ -38,7 +46,9 @@ const defaults = {
   collapsed: false,    // 접힌 상태
   expandedBounds: null,
   fontSize: 13,
-  autoStart: true      // Windows 시작 시 자동 실행
+  autoStart: true,     // Windows 시작 시 자동 실행
+  readmeSeeded: [],    // README 그룹을 이미 만들어 준 rootDir 목록 (지워도 다시 만들지 않음)
+  flattenedRoots: []   // 옛 groups/<이름>/context/ 구조를 groups/<이름>/ 으로 옮긴 rootDir 목록
 };
 let config = { ...defaults };
 const DEFAULTS_VERSION = 4;
@@ -92,16 +102,197 @@ function groupDir(name) {
   if (n !== String(name).trim()) throw new Error('잘못된 그룹 이름입니다.');
   return path.join(groupsDir(), n);
 }
-// context 폴더 안의 경로만 허용
+// 그룹 폴더 안의 경로만 허용
 function contextPath(group, rel) {
-  const base = path.join(groupDir(group), 'context');
+  const base = groupDir(group);
   const full = path.resolve(base, String(rel || ''));
   if (full !== base && !full.startsWith(base + path.sep)) throw new Error('잘못된 경로입니다.');
   return full;
 }
 
 function scaffoldGroup(name) {
-  fs.mkdirSync(path.join(groupsDir(), name, 'context'), { recursive: true });
+  fs.mkdirSync(path.join(groupsDir(), name), { recursive: true });
+}
+
+// 0.9.0까지는 groups/<이름>/context/ 가 작업 폴더였다. rootDir마다 한 번, 안의 파일을 그룹 폴더로 올린다.
+// 같은 이름이 이미 있으면 그 항목은 옮기지 않고 context/ 에 남긴다 (덮어쓰지 않음).
+function flattenContextDirs() {
+  if (!config.rootDir || config.flattenedRoots.includes(config.rootDir)) return;
+  try {
+    for (const d of fs.readdirSync(groupsDir(), { withFileTypes: true })) {
+      if (!d.isDirectory() || /^[._]/.test(d.name)) continue;
+      const g = path.join(groupsDir(), d.name);
+      const ctx = path.join(g, 'context');
+      if (!fs.existsSync(ctx) || !fs.statSync(ctx).isDirectory()) continue;
+      for (const e of fs.readdirSync(ctx)) {
+        const dest = path.join(g, e);
+        if (!fs.existsSync(dest)) { try { fs.renameSync(path.join(ctx, e), dest); } catch {} }
+      }
+      try { fs.rmdirSync(ctx); } catch {}   // 비었을 때만 지워진다
+    }
+  } catch {}
+  config.flattenedRoots = [...config.flattenedRoots, config.rootDir];
+  saveConfig();
+}
+
+// ---------- README 그룹 ----------
+// 처음 rootDir를 정했을 때 사용법과 커스텀 방법을 담은 README 그룹을 한 번 만들어 준다.
+// 실제 내용은 README.md에만 쓰고, AI CLI마다 자동으로 읽는 파일(AGENTS.md 등)은 README.md를 가리키기만 한다.
+const README_GROUP = 'README';
+// AI CLI별 자동 로드 파일 (2026-12 기준)
+//  AGENTS.md: Codex(ChatGPT), opencode, agy(Antigravity), Grok Build(xAI 공식), Crush 등
+//  CLAUDE.md: Claude Code (Grok Build·Crush도 읽음)   GEMINI.md: Gemini CLI, agy, Crush
+//  QWEN.md: Qwen Code   GROK.md: 커뮤니티판 grok-cli
+const POINTER_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'QWEN.md', 'GROK.md'];
+const POINTER_TITLE = '# ContextPin 커스텀 안내';   // isOurGuide의 옛 표시와 겹치면 안 된다 (겹치면 cleanAllLegacy가 지움)
+const CUSTOM_LOG = '커스텀-기록.md';
+
+function programInfo() {
+  const appPath = app.getAppPath();
+  const portable = !!process.env.PORTABLE_EXECUTABLE_DIR;
+  const asar = appPath.endsWith('.asar');
+  return {
+    appPath, portable,
+    src: path.join(appPath, 'src'),
+    backup: path.join(appPath, 'src.original'),
+    installedSrc: path.join(process.env.LOCALAPPDATA || '%LOCALAPPDATA%', 'Programs', 'ContextPin', 'resources', 'app', 'src'),
+    editable: app.isPackaged ? !portable && !asar : true
+  };
+}
+// 설치본이 처음 실행될 때 원본 소스를 src.original로 한 번 복사해 둔다. 커스텀하다 망가지면 이걸로 되돌린다.
+// 다시 설치하면 설치 폴더가 통째로 바뀌므로 새 버전의 원본으로 다시 만들어진다.
+function ensureSourceBackup() {
+  const p = programInfo();
+  if (!app.isPackaged || !p.editable || fs.existsSync(p.backup)) return;
+  try { fs.cpSync(p.src, p.backup, { recursive: true }); }
+  catch (e) { console.error('원본 소스 백업 실패:', e); }
+}
+
+function pointerText(name) {
+  const lines = [
+    POINTER_TITLE,
+    '',
+    '이 폴더는 ContextPin 앱의 README 그룹이다. 무엇을 하든 먼저 **같은 폴더의 README.md를 끝까지 읽어라.**',
+    'README.md에 앱 사용법, ContextPin 프로그램 소스의 위치, 소스를 고칠 때 지킬 규칙이 있다.',
+    '사용자가 ContextPin의 기능이나 모양을 바꿔 달라고 하면 README.md의 "AI가 고칠 때 지킬 것"을 따른다.',
+    '',
+    `이 파일(${name})은 README.md를 가리키기만 한다. 내용은 README.md에만 있다.`
+  ];
+  if (name === 'CLAUDE.md') lines.push('', '@README.md');   // Claude Code는 @경로로 파일 내용을 바로 불러온다
+  return lines.join('\n') + '\n';
+}
+
+function readmeText() {
+  const p = programInfo();
+  const files = `| 파일 | 내용 |
+|---|---|
+| \`main.js\` | 창, 바탕화면 고정, 트레이, 터미널(pty), 그룹·파일 관리, 이 README 그룹 만들기 |
+| \`renderer.js\` | 화면 동작: 사이드바, 터미널, 파일 미리보기, 설정 |
+| \`index.html\` | 화면 배치 |
+| \`style.css\` | 색과 모양 (테마 8가지) |
+| \`preload.js\` | 화면(renderer)과 main.js를 잇는 통로 |`;
+
+  const rules = (src, backup) => `## AI가 고칠 때 지킬 것
+
+이 절은 이 폴더에서 실행된 AI(claude, codex, gemini, agy, opencode, grok, qwen 등)를 위한 규칙이다.
+
+1. 고칠 곳은 **\`${src}\`** 이다. 이 폴더(README 그룹)가 아니다.
+   작업 폴더 밖이라 파일을 고칠 때 권한을 물을 수 있다. 사용자에게 왜 그 폴더를 고치는지 말하고 허락을 받는다.
+2. 고치기 전에 어떤 파일의 무엇을 왜 바꾸는지 사용자에게 짧게 설명한다.
+3. **\`${backup}\`** 은 처음 설치된 원본 백업이다. 절대 고치거나 지우지 않는다.
+4. ContextPin은 Electron 앱이다.
+   - \`main.js\`는 메인 프로세스(Node.js), \`renderer.js\`는 화면이다.
+   - 둘은 \`preload.js\`의 \`window.cp\`와 IPC로만 이어진다.
+   - 화면 쪽에는 Node API가 없다 (contextIsolation, sandbox).
+5. 고친 내용은 **ContextPin을 다시 시작해야** 반영된다.
+   - 다시 시작하면 지금 이 터미널(AI 세션)도 끝난다. 고친 뒤 사용자에게 다시 시작하라고 안내한다.
+   - 다시 시작하는 방법: 오른쪽 위 × → 바탕화면이나 시작 메뉴의 ContextPin.
+6. 문법 오류가 있으면 앱이 아예 안 켜진다. 고친 뒤 가능하면 \`node --check <파일>\`로 확인한다.
+7. 무엇을 고쳤는지 이 폴더의 \`${CUSTOM_LOG}\`에 날짜와 함께 적는다 (파일이 없으면 만든다).
+   ContextPin을 업데이트하면 소스가 새로 바뀌어 고친 내용이 사라진다. 이 기록을 보고 다시 적용한다.`;
+
+  const custom = p.editable
+    ? `ContextPin은 아래 폴더의 파일로 돌아갑니다. 이 파일들을 고치고 ContextPin을 다시 시작하면 바뀐 대로 동작합니다.
+
+- 소스 폴더: \`${p.src}\`
+- 원본 백업: \`${p.backup}\` (처음 실행할 때 자동으로 만들어짐)
+
+${files}
+
+**AI에게 맡기기**: 이 README 그룹을 고른 뒤 터미널에서 AI(claude, codex 등)를 켜고, 바꾸고 싶은 것을 말하면 됩니다.
+AI는 이 폴더의 AGENTS.md, CLAUDE.md 같은 안내 파일을 통해 이 README를 읽고 위 소스 폴더를 고칩니다.
+처음에 "README.md 읽었어?"라고 확인해 보면 확실합니다.
+
+**망가졌을 때**: 고친 뒤 앱이 안 켜지면 탐색기에서 \`src.original\` 폴더의 파일을 \`src\` 폴더에 덮어쓰면 처음 상태로 돌아옵니다.
+설치 파일로 다시 설치해도 됩니다. 어느 쪽이든 그룹 폴더와 설정은 지워지지 않습니다.
+
+**업데이트 주의**: ContextPin을 다시 설치하거나 업데이트하면 소스가 새로 바뀌어 고친 내용이 사라집니다.
+AI가 \`${CUSTOM_LOG}\`에 남긴 기록을 보여주면 다시 적용할 수 있습니다.
+
+${rules(p.src, p.backup)}`
+    : p.portable
+      ? `지금 실행 중인 것은 **포터블 버전**이라 커스텀할 수 없습니다.
+포터블 exe는 실행할 때마다 프로그램을 임시 폴더(\`${p.appPath}\`)에 새로 풀기 때문에, 거기서 고친 내용은 다음 실행 때 사라집니다.
+기능을 바꾸고 싶으면 설치 버전(ContextPin-Setup-*.exe)을 설치하세요. 설치 버전의 소스 폴더는 \`${p.installedSrc}\` 입니다.
+
+${files}
+
+AI도 포터블 버전에서는 고칠 수 없다. 사용자가 커스텀을 부탁하면 위 이유를 설명하고 설치 버전을 안내한다.
+설치 버전이 이미 있으면 \`${p.installedSrc}\`를 고친다. 그때 규칙은 아래와 같다.
+
+${rules(p.installedSrc, path.join(path.dirname(p.installedSrc), 'src.original'))}`
+      : `이 설치본은 프로그램이 하나의 묶음 파일(\`${p.appPath}\`)로 되어 있어서 바로 고칠 수 없습니다.
+최신 설치 파일로 다시 설치하면 소스 파일이 풀린 채로 설치되어 커스텀할 수 있습니다.
+AI도 이 상태에서는 고칠 수 없다. 사용자가 커스텀을 부탁하면 이 이유를 설명하고 다시 설치하라고 안내한다.`;
+
+  return `# ContextPin 사용법
+
+바탕화면에 박아두는 컨텍스트 그룹 + 터미널 앱입니다.
+왼쪽은 컨텍스트 그룹 목록, 오른쪽은 터미널입니다. 앱이 AI를 대신 실행하지는 않습니다.
+
+## 기본 사용
+
+1. 왼쪽 아래 **+ 새 그룹**에 이름을 넣어 그룹을 만듭니다.
+2. 그룹을 클릭하면 그 그룹 폴더(\`${path.join(config.rootDir || '<폴더>', 'groups', '<그룹 이름>')}\`)에서 새 터미널이 열립니다.
+3. 터미널에 \`claude\`, \`agy\`, \`opencode\`, \`codex\` 등을 입력해 AI를 시작합니다. AI는 그 그룹 폴더 안에서 일합니다.
+4. 그룹 폴더에 넣은 파일은 왼쪽 목록에 보입니다. 클릭하면 종류별로 바로 볼 수 있습니다.
+   - md, csv: 미리보기 (편집 버튼으로 고치기)
+   - 글 파일(txt, json, 코드 등): 보기·고치기 (자동 저장)
+   - 이미지, PDF, 소리, 영상: 미리보기
+   - 그 밖의 파일(Word, Excel, 한글 등): 기본 프로그램으로 열기
+
+## 버튼
+
+| 버튼 | 동작 |
+|---|---|
+| 오른쪽 위 − | 줄이기: 창을 가로 막대 하나로 줄입니다 |
+| 오른쪽 위 □ | 키우기: 화면 가득 채우기 / 원래 크기 |
+| 오른쪽 위 × | ContextPin 종료 |
+| ↻ 리셋 | 같은 그룹에서 터미널만 새로 엽니다 |
+| 그룹의 휴지통 아이콘 / 우클릭 | 그룹을 휴지통으로 보냅니다 |
+| ◐ 또는 Ctrl+Alt+Space | 통과 모드: 클릭이 창 뒤 바탕화면으로 지나갑니다 |
+| ⚙ | 색깔, 글자 크기, 투명도, 자동 실행 |
+
+## 기능 바꾸기 (커스텀)
+
+${custom}
+
+---
+이 그룹은 처음에 한 번만 만들어집니다. 필요 없으면 지워도 되고, 다시 생기지 않습니다.
+AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md는 여러 AI 도구가 이 README를 자동으로 읽게 하는 안내 파일입니다. 이 그룹에만 있습니다.
+`;
+}
+function seedReadme() {
+  if (!config.rootDir || config.readmeSeeded.includes(config.rootDir)) return;
+  try {
+    const dir = path.join(groupsDir(), README_GROUP);
+    fs.mkdirSync(dir, { recursive: true });
+    const write = (name, text) => { const f = path.join(dir, name); if (!fs.existsSync(f)) fs.writeFileSync(f, text, 'utf8'); };
+    write('README.md', readmeText());
+    for (const name of POINTER_FILES) write(name, pointerText(name));
+  } catch (e) { console.error('README 그룹을 만들지 못했습니다:', e); return; }
+  config.readmeSeeded = [...config.readmeSeeded, config.rootDir];
+  saveConfig();
 }
 
 // 이전 버전이 만든 안내 파일과 권한 설정을 지운다 (사용자가 직접 쓴 파일은 건드리지 않음)
@@ -130,14 +321,35 @@ function cleanAllLegacy() {
   if (!config.rootDir) return;
   try {
     cleanLegacy(config.rootDir);
-    for (const d of fs.readdirSync(groupsDir(), { withFileTypes: true })) if (d.isDirectory()) cleanLegacy(path.join(groupsDir(), d.name));
+    // README 그룹의 안내 파일은 일부러 만든 것이라 정리 대상에서 뺀다
+    for (const d of fs.readdirSync(groupsDir(), { withFileTypes: true }))
+      if (d.isDirectory() && d.name !== README_GROUP) cleanLegacy(path.join(groupsDir(), d.name));
     const home = path.join(config.rootDir, LEGACY_HOME);
     if (fs.existsSync(home)) { cleanLegacy(home); try { fs.rmdirSync(home); } catch {} }
   } catch {}
 }
 
 function isText(name) {
-  return TEXT_EXT.has(path.extname(name).slice(1).toLowerCase());
+  const ext = path.extname(name).slice(1).toLowerCase() || name.toLowerCase();
+  return TEXT_EXT.has(ext);
+}
+// 확장자로 모르는 파일은 앞부분에 NUL 바이트가 없으면 글 파일로 본다 (README, LICENSE, Makefile 같은 것)
+const KNOWN_BINARY = /\.(png|jpe?g|gif|webp|bmp|ico|avif|svg|pdf|mp3|wav|ogg|m4a|flac|aac|mp4|webm|ogv|m4v|mov|mkv|avi|zip|7z|rar|gz|tar|exe|dll|docx?|xlsx?|pptx?|hwpx?|odt|ods|odp)$/i;
+function sniffText(full, size) {
+  if (size === 0) return true;
+  if (size > MAX_TEXT) return false;
+  try {
+    const fd = fs.openSync(full, 'r');
+    const buf = Buffer.alloc(Math.min(4096, size));
+    fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    return !buf.includes(0);
+  } catch { return false; }
+}
+function textLike(name, full, size) {
+  if (isText(name)) return true;
+  if (KNOWN_BINARY.test(name)) return false;
+  return sniffText(full, size);
 }
 function estimateTokens(text) {
   let ascii = 0, other = 0;
@@ -158,12 +370,14 @@ function readTree(dir, rel = '') {
       items.push({ type: 'dir', name: d.name, rel: r, children: sub.items, tokens: sub.tokens });
       tokens += sub.tokens;
     } else if (d.isFile()) {
-      const st = fs.statSync(full);
+      let st;
+      try { st = fs.statSync(full); } catch { continue; }   // 잠긴 파일 하나 때문에 목록 전체가 깨지지 않게
+      const text = textLike(d.name, full, st.size);
       let t = null;
-      if (isText(d.name) && st.size <= MAX_TEXT) {
+      if (text && st.size <= MAX_TEXT) {
         try { t = estimateTokens(fs.readFileSync(full, 'utf8')); tokens += t; } catch {}
       }
-      items.push({ type: 'file', name: d.name, rel: r, size: st.size, text: isText(d.name), tokens: t });
+      items.push({ type: 'file', name: d.name, rel: r, size: st.size, text, tokens: t });
     }
   }
   items.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, 'ko') : a.type === 'dir' ? -1 : 1));
@@ -176,7 +390,7 @@ function listGroups() {
   return fs.readdirSync(groupsDir(), { withFileTypes: true })
     .filter(d => d.isDirectory() && !/^[._]/.test(d.name))
     .map(d => {
-      const tree = readTree(path.join(groupsDir(), d.name, 'context'));
+      const tree = readTree(path.join(groupsDir(), d.name));
       return { name: d.name, tree: tree.items, tokens: tree.tokens };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -208,9 +422,11 @@ function watchRoot() {
   if (watcher) { watcher.close(); watcher = null; }
   if (!config.rootDir || !fs.existsSync(config.rootDir)) return;
   fs.mkdirSync(groupsDir(), { recursive: true });
+  cleanAllLegacy();
+  flattenContextDirs();
+  seedReadme();          // knownGroups를 채우기 전에 만들어야 자동 선택 대상이 되지 않는다
   knownGroups.clear();
   for (const g of listGroups()) knownGroups.add(g.name);
-  cleanAllLegacy();
   let t = null;
   watcher = fs.watch(groupsDir(), { recursive: true }, () => {
     clearTimeout(t);
@@ -229,9 +445,9 @@ function killSession() {
 }
 function startSession(cols, rows) {
   killSession();
-  // 그룹 세션은 그 그룹의 context 폴더에서, "그룹 없음"은 최상위 폴더에서 시작
+  // 그룹 세션은 그 그룹 폴더에서, "그룹 없음"은 최상위 폴더에서 시작
   if (session.group) scaffoldGroup(session.group); else fs.mkdirSync(groupsDir(), { recursive: true });
-  const cwd = session.group ? path.join(groupsDir(), session.group, 'context') : config.rootDir;
+  const cwd = session.group ? path.join(groupsDir(), session.group) : config.rootDir;
   session.startedAsHome = session.group === null;
   session.createdGroup = false;
   const shellFile = IS_WIN ? 'powershell.exe' : (process.env.SHELL || 'bash');
@@ -302,17 +518,27 @@ function applyLock() {
   win.setResizable(!config.locked && !config.collapsed);
 }
 
-// ---------- 접기 ----------
-const STRIP_W = 52;
+// ---------- 줄이기 (가로 막대) ----------
+// 창의 위쪽 가장자리를 그대로 두고 높이만 막대 높이로 줄인다. 폭은 펼쳤을 때와 같다.
+const STRIP_H = 40;
+const MIN_W = 620, MIN_H = 420;
+// 배율 125% 등에서 프레임 없는 창에 setBounds를 하면 1~2px 크게 잡힌다.
+// 그대로 두면 줄이기/펼치기를 반복할 때마다 창이 조금씩 커지므로, 차이만큼 한 번 보정한다.
+function setBoundsExact(t) {
+  win.setBounds(t);
+  const g = win.getBounds();
+  if (g.width !== t.width || g.height !== t.height)
+    win.setBounds({ ...t, width: t.width - (g.width - t.width), height: t.height - (g.height - t.height) });
+}
 function applyCollapse() {
   if (!win) return;
   if (config.collapsed) {
     const b = config.expandedBounds || win.getBounds();
-    win.setMinimumSize(STRIP_W, 200);
-    win.setBounds({ x: b.x + b.width - STRIP_W, y: b.y, width: STRIP_W, height: b.height });
+    win.setMinimumSize(240, STRIP_H);
+    setBoundsExact({ x: b.x, y: b.y, width: b.width, height: STRIP_H });
   } else {
-    win.setMinimumSize(620, 420);
-    if (config.expandedBounds) win.setBounds(config.expandedBounds);
+    win.setMinimumSize(MIN_W, MIN_H);
+    if (config.expandedBounds) setBoundsExact(config.expandedBounds);
   }
   applyLock();
   send('collapsed', config.collapsed);
@@ -320,6 +546,7 @@ function applyCollapse() {
 function setCollapsed(v) {
   v = !!v;
   if (v === config.collapsed) return;
+  if (v && win.isMaximized()) win.unmaximize();   // 키운 상태에서 줄이면 원래 크기를 기준으로 줄인다
   if (v) config.expandedBounds = win.getBounds();
   config.collapsed = v;
   if (!v && config.expandedBounds) config.bounds = config.expandedBounds;
@@ -350,7 +577,7 @@ function bringUp() {
 function createWindow() {
   win = new BrowserWindow({
     ...startBounds(),
-    minWidth: 620, minHeight: 420,
+    minWidth: MIN_W, minHeight: MIN_H,
     frame: false,          // 제목 표시줄 없음
     skipTaskbar: true,     // 작업표시줄에 안 나옴
     alwaysOnTop: false,
@@ -359,8 +586,11 @@ function createWindow() {
     icon: path.join(__dirname, 'app-icon.png'),
     backgroundColor: '#ffffff',
     autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+    // plugins: PDF 미리보기에 Chromium 내장 PDF 뷰어를 쓴다
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, plugins: true }
   });
+  win.on('maximize', () => send('maximized', true));
+  win.on('unmaximize', () => send('maximized', false));
   win.setOpacity(config.opacity || 1);
   win.loadFile(path.join(__dirname, 'index.html'));
   win.once('ready-to-show', () => {
@@ -372,13 +602,13 @@ function createWindow() {
   // 바탕화면 보기 등으로 최소화되면 바로 되돌린다
   win.on('minimize', () => setTimeout(() => { if (win && !win.isDestroyed()) { win.restore(); pinToDesktop(); } }, 50));
   const remember = () => {
-    if (win.isMinimized()) return;
+    if (win.isMinimized() || win.isMaximized()) return;   // 키운 크기는 저장하지 않는다
     if (config.collapsed) {
-      // 접힌 막대를 옮기면 펼칠 위치도 같이 옮긴다 (오른쪽 끝 기준)
+      // 줄인 막대를 옮기면 펼칠 위치도 같이 옮긴다 (왼쪽 위 기준)
       const s2 = win.getBounds();
       if (config.expandedBounds) {
         const e = config.expandedBounds;
-        config.expandedBounds = { ...e, x: s2.x + s2.width - e.width, y: s2.y };
+        config.expandedBounds = { ...e, x: s2.x, y: s2.y };
       }
     } else {
       config.bounds = win.getBounds();
@@ -405,7 +635,7 @@ function createTray() {
   const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: '앞으로 가져오기', click: bringUp },
     { label: '통과 모드 (Ctrl+Alt+Space)', type: 'checkbox', checked: passthrough, click: m => setPassthrough(m.checked) },
-    { label: '접기', type: 'checkbox', checked: !!config.collapsed, click: m => setCollapsed(m.checked) },
+    { label: '줄이기', type: 'checkbox', checked: !!config.collapsed, click: m => setCollapsed(m.checked) },
     { label: '위치 잠금', type: 'checkbox', checked: !!config.locked, click: m => setLocked(m.checked) },
     { type: 'separator' },
     { label: '종료', click: () => { quitting = true; app.quit(); } }
@@ -435,7 +665,8 @@ handle('state', () => ({
   isWin: IS_WIN,
   opacity: config.opacity,
   fontSize: config.fontSize,
-  autoStart: config.autoStart
+  autoStart: config.autoStart,
+  maximized: !!(win && win.isMaximized())
 }));
 
 handle('choose-root', async () => {
@@ -519,7 +750,15 @@ handle('read', (group, rel) => {
 });
 handle('write', (group, rel, content) => { fs.writeFileSync(contextPath(group, rel), content, 'utf8'); return true; });
 handle('open-file', (group, rel) => shell.openPath(contextPath(group, rel)));
-handle('open-folder', group => shell.openPath(group ? path.join(groupDir(group), 'context') : config.rootDir));
+handle('open-folder', group => shell.openPath(group ? groupDir(group) : config.rootDir));
+
+// 오른쪽 위 창 버튼: 줄이기(가로 막대) / 키우기 / 닫기(종료)
+handle('win-maximize', () => {
+  if (config.collapsed) setCollapsed(false);
+  win.isMaximized() ? win.unmaximize() : win.maximize();
+  return win.isMaximized();
+});
+handle('win-close', () => { quitting = true; app.quit(); return true; });
 
 const THEMES = ['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet', 'black'];
 handle('set-theme', t => { if (THEMES.includes(t)) { config.theme = t; saveConfig(); } return config.theme; });
@@ -550,14 +789,27 @@ handle('set-settings', s => {
 });
 
 // ---------- app ----------
+// 개발·테스트용: 실제 설정(%APPDATA%\context-pin)을 건드리지 않고 따로 띄울 때
+if (process.env.CONTEXTPIN_USER_DATA) app.setPath('userData', process.env.CONTEXTPIN_USER_DATA);
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', bringUp);
   app.whenReady().then(() => {
+    // cpfile://local/<그룹>/<상대 경로> → 그 그룹 폴더 안의 파일 (밖으로 나가는 경로는 contextPath가 막는다)
+    protocol.handle('cpfile', req => {
+      try {
+        const parts = new URL(req.url).pathname.split('/').filter(Boolean).map(decodeURIComponent);
+        const full = contextPath(parts[0], parts.slice(1).join('/'));
+        return net.fetch(pathToFileURL(full).toString(), { headers: req.headers });
+      } catch {
+        return new Response('not found', { status: 404 });
+      }
+    });
     loadConfig();
     if (config.rootDir && !fs.existsSync(config.rootDir)) config.rootDir = null;
     applyAutoStart();
+    ensureSourceBackup();
     initWin32();
     createWindow();
     createTray();
