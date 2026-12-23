@@ -63,6 +63,7 @@ nav { flex: 1; overflow: auto; padding: 0 8px 8px; }
 .item .tok { font-size: 11px; color: var(--muted); font-weight: 400; }
 .item .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
 .item.active .dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.item.live:not(.active) .dot { background: var(--accent); opacity: .55; }   /* 터미널이 살아 있는 그룹 */
 .item .del { visibility: hidden; flex: none; width: 20px; height: 20px; padding: 0; border: none; border-radius: 5px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
 .item .del svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .item:hover .del, .item.active .del { visibility: visible; }
@@ -82,8 +83,7 @@ nav { flex: 1; overflow: auto; padding: 0 8px 8px; }
 .node .bar i { display: block; height: 100%; background: var(--accent); opacity: .6; }
 .tree .none { font-size: 11px; color: var(--muted); padding: 2px 6px; }
 .new-group { padding: 10px; border-top: 1px solid var(--line); }
-.new-group input { width: 100%; background: transparent; border-color: transparent; font-size: 13px; }
-.new-group input:focus { background: var(--card); border-color: var(--line); }
+.new-group button { width: 100%; padding: 6px 10px; text-align: left; }
 
 /* ---------- 오른쪽 ---------- */
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
@@ -95,6 +95,7 @@ body.locked header { -webkit-app-region: no-drag; cursor: default; }
 
 .term-wrap { flex: 1; min-height: 0; position: relative; }
 .term { position: absolute; inset: 12px 10px 10px 18px; }
+.term-pane { position: absolute; inset: 0; }   /* 그룹마다 하나. 지금 그룹 것만 보인다 */
 .term .xterm { cursor: text; }
 .term .xterm-viewport::-webkit-scrollbar { width: 8px; }
 .term .xterm-viewport::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
@@ -190,9 +191,4 @@ body.locked .strip { -webkit-app-region: no-drag; cursor: default; }
 .md a { color: var(--accent); }
 .md hr { border: none; border-top: 1px solid var(--line); }
 
-/* ---------- 통과 모드 ---------- */
-.pass-banner { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); background: var(--accent); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 12px; z-index: 30; white-space: nowrap; }
-body[data-theme="black"] .pass-banner { color: #1b1c1f; }
-body.collapsed .pass-banner { display: none; }   /* 막대에서는 ◐ 버튼 색으로만 표시 */
-#passBtn.on, #stripPassBtn.on { background: var(--accent-soft); color: var(--accent); }
 body.collapsed .toast { display: none; }

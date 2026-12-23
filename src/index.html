@@ -13,7 +13,6 @@
       <span class="logo">ContextPin</span>
       <span id="lockMark" class="lock hidden" title="위치 잠금 중">🔒</span>
       <span class="spacer"></span>
-      <button id="passBtn" class="ghost icon" title="통과 모드: 클릭이 뒤의 바탕화면으로 지나감 (Ctrl+Alt+Space로 돌아오기)">◐</button>
       <button id="settingsBtn" class="ghost icon" title="설정">⚙</button>
     </div>
     <button id="rootBtn" class="root" title="그룹들이 저장되는 폴더">폴더 선택…</button>
@@ -26,9 +25,9 @@
       <div id="groupList"></div>
     </nav>
 
-    <form id="newGroup" class="new-group">
-      <input id="newGroupName" placeholder="+ 새 그룹" autocomplete="off">
-    </form>
+    <div class="new-group">
+      <button id="newGroupBtn" class="ghost" title="새 컨텍스트 그룹 만들기">+ 새 그룹</button>
+    </div>
   </aside>
 
   <main>
@@ -42,7 +41,6 @@
       <button id="folderBtn" class="ghost" title="탐색기에서 열기">폴더 열기</button>
       <div class="winctl">
         <button id="minBtn" class="wbtn" title="줄이기 (가로 막대로)"><svg viewBox="0 0 12 12"><path d="M2 6.5h8"/></svg></button>
-        <button id="maxBtn" class="wbtn" title="키우기"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg></button>
         <button id="closeBtn" class="wbtn close" title="닫기 (ContextPin 종료)"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
       </div>
     </header>
@@ -88,6 +86,14 @@
     </div>
   </div>
 
+  <div id="newGroupModal" class="modal hidden">
+    <form id="newGroup" class="sheet">
+      <div class="sheet-head"><div class="title">새 그룹</div></div>
+      <input id="newGroupName" placeholder="그룹 이름" aria-label="그룹 이름" autocomplete="off">
+      <div class="row end"><button id="newGroupCancel" type="button" class="ghost">취소</button><button id="newGroupOk" type="submit" class="primary">만들기</button></div>
+    </form>
+  </div>
+
   <div id="settingsModal" class="modal hidden">
     <div class="sheet">
       <div class="sheet-head"><div class="title">설정</div></div>
@@ -100,8 +106,7 @@
       <label class="check"><input type="checkbox" id="autoStart"> Windows를 켤 때 자동으로 실행</label>
       <label>창 투명도</label>
       <input id="opacity" type="range" min="0.3" max="1" step="0.05">
-      <p class="muted small">claude 화면 색이 테마와 안 맞으면 claude 안에서 <code>/theme</code>를 입력해 밝은(Light) 또는 어두운(Dark) 테마를 고르세요.</p>
-      <div class="row end"><button id="quitBtn" class="ghost danger">ContextPin 종료</button><span class="spacer"></span><button id="settingsClose" class="primary">닫기</button></div>
+      <div class="row end"><span class="spacer"></span><button id="settingsClose" class="primary">닫기</button></div>
     </div>
   </div>
 
@@ -110,15 +115,12 @@
     <span class="logo">ContextPin</span>
     <div id="stripGroup" class="strip-group"></div>
     <span class="spacer"></span>
-    <button id="stripPassBtn" class="ghost icon" title="통과 모드 (Ctrl+Alt+Space)">◐</button>
     <div class="winctl">
-      <button id="expandBtn" class="wbtn" title="원래 크기로"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg></button>
+      <button id="expandBtn" class="wbtn" title="펼치기"><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></button>
       <button id="stripCloseBtn" class="wbtn close" title="닫기 (ContextPin 종료)"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
     </div>
   </div>
 
-  <!-- 통과 모드 안내 -->
-  <div id="passBanner" class="pass-banner hidden">통과 모드 · 클릭이 뒤로 지나가요 · <b>Ctrl+Alt+Space</b>로 돌아오기</div>
 
   <div id="toast" class="toast"></div>
   <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>

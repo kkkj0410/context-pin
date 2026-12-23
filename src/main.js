@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, screen, globalShortcut, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, screen, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -24,13 +24,12 @@ let tray = null;
 let watcher = null;
 let quitting = false;
 
-// 세션 = 터미널 하나. 한 번에 하나만 있다.
-const session = {
-  pty: null,
-  group: null,          // 지금 선택된 그룹 (null = 그룹 없음)
-  startedAsHome: false, // "그룹 없음"에서 시작한 세션인지 (그 세션에서 만든 그룹은 자동 선택)
-  createdGroup: false   // 그 세션에서 대화로 그룹을 이미 만들었는지
-};
+// 세션 = 그룹마다 터미널 하나. 다른 그룹으로 옮겨도 이전 그룹의 터미널(AI 세션)은 살아 있다.
+// 키는 그룹 이름, "그룹 없음"은 HOME_KEY('').
+const HOME_KEY = '';
+const keyOf = g => (g === null || g === undefined) ? HOME_KEY : g;
+const sessions = new Map();   // key -> { key, pty, startedAsHome, createdGroup }
+let activeGroup = null;       // 지금 선택된 그룹 (null = 그룹 없음)
 const knownGroups = new Set();
 const appCreated = new Set(); // "+ 새 그룹" 버튼으로 만든 그룹 (자동 선택하지 않음)
 
@@ -42,7 +41,7 @@ const defaults = {
   bounds: null,        // null = 화면 오른쪽 위에 기본 크기로 연다
   theme: 'black',      // red orange yellow green blue indigo violet black
   locked: false,       // 위치 잠금
-  opacity: 0.75,       // 약간 투명
+  opacity: 0.9,        // 약간 투명
   collapsed: false,    // 접힌 상태
   expandedBounds: null,
   fontSize: 13,
@@ -51,7 +50,7 @@ const defaults = {
   flattenedRoots: []   // 옛 groups/<이름>/context/ 구조를 groups/<이름>/ 으로 옮긴 rootDir 목록
 };
 let config = { ...defaults };
-const DEFAULTS_VERSION = 4;
+const DEFAULTS_VERSION = 5;
 function loadConfig() {
   try { config = { ...defaults, ...JSON.parse(fs.readFileSync(configPath(), 'utf8')) }; }
   catch { config = { ...defaults }; }
@@ -61,6 +60,7 @@ function loadConfig() {
     if (v < 2) { config.theme = defaults.theme; config.bounds = null; }
     if (v < 3) config.opacity = defaults.opacity;
     if (v < 4) { config.bounds = null; config.expandedBounds = null; config.collapsed = false; }
+    if (v < 5) { config.theme = 'black'; config.opacity = defaults.opacity; }   // 0.11: 기본 검은색·투명도 90%
     config.defaultsVersion = DEFAULTS_VERSION;
     saveConfig();
   }
@@ -157,7 +157,7 @@ function programInfo() {
     appPath, portable,
     src: path.join(appPath, 'src'),
     backup: path.join(appPath, 'src.original'),
-    installedSrc: path.join(process.env.LOCALAPPDATA || '%LOCALAPPDATA%', 'Programs', 'ContextPin', 'resources', 'app', 'src'),
+    installedSrc: path.join(process.env.LOCALAPPDATA || '%LOCALAPPDATA%', 'Programs', 'context-pin', 'resources', 'app', 'src'),   // electron-builder는 package.json의 name으로 설치 폴더를 만든다
     editable: app.isPackaged ? !portable && !asar : true
   };
 }
@@ -293,9 +293,10 @@ ContextPin 소스 코드: ${SOURCE_URL}
 
 ## 기본 사용
 
-1. 왼쪽 아래 **+ 새 그룹**에 이름을 넣어 그룹을 만듭니다.
+1. 왼쪽 아래 **+ 새 그룹** 버튼을 누르고, 뜨는 창에 이름을 넣어 그룹을 만듭니다.
 2. 그룹을 클릭하면 그 그룹 폴더(\`${path.join(config.rootDir || '<폴더>', 'groups', '<그룹 이름>')}\`)에서 새 터미널이 열립니다.
 3. 터미널에 \`claude\`, \`agy\`, \`opencode\`, \`codex\` 등을 입력해 AI를 시작합니다. AI는 그 그룹 폴더 안에서 일합니다.
+   다른 그룹으로 옮겨도 이전 그룹의 터미널(AI 대화)은 그대로 남아 있습니다. 돌아오면 이어서 쓸 수 있습니다.
 4. 그룹 폴더에 넣은 파일은 왼쪽 목록에 보입니다. 클릭하면 종류별로 바로 볼 수 있습니다.
    - md, csv: 미리보기 (편집 버튼으로 고치기)
    - 글 파일(txt, json, 코드 등): 보기·고치기 (자동 저장)
@@ -306,12 +307,10 @@ ContextPin 소스 코드: ${SOURCE_URL}
 
 | 버튼 | 동작 |
 |---|---|
-| 오른쪽 위 − | 줄이기: 창을 가로 막대 하나로 줄입니다 |
-| 오른쪽 위 □ | 키우기: 화면 가득 채우기 / 원래 크기 |
+| 오른쪽 위 − | 줄이기: 창을 가로 막대 하나로 줄입니다 (막대의 ⌄로 다시 펼치기) |
 | 오른쪽 위 × | ContextPin 종료 |
 | ↻ 리셋 | 같은 그룹에서 터미널만 새로 엽니다 |
 | 그룹의 휴지통 아이콘 / 우클릭 | 그룹을 휴지통으로 보냅니다 |
-| ◐ 또는 Ctrl+Alt+Space | 통과 모드: 클릭이 창 뒤 바탕화면으로 지나갑니다 |
 | ⚙ | 색깔, 글자 크기, 투명도, 자동 실행 |
 
 ## 기능 바꾸기 (커스텀)
@@ -448,16 +447,23 @@ function onGroupsChanged() {
     if (knownGroups.has(n)) continue;
     knownGroups.add(n);
     const byButton = appCreated.delete(n);
-    if (!byButton && session.pty && session.startedAsHome && session.group === null && !session.createdGroup) {
-      session.createdGroup = true;
-      session.group = n;            // 세션은 그대로, 선택만 바뀜
+    const home = sessions.get(HOME_KEY);
+    if (!byButton && home && activeGroup === null && !home.createdGroup && !sessions.has(n)) {
+      // "그룹 없음" 세션에서 대화로 만든 그룹: 그 세션을 그대로 새 그룹의 세션으로 옮긴다
+      home.createdGroup = true;
+      sessions.delete(HOME_KEY);
+      home.key = n;
+      sessions.set(n, home);
+      activeGroup = n;
       config.lastGroup = n;
       saveConfig();
-      send('auto-selected', { group: n });
+      send('auto-selected', { group: n, from: HOME_KEY });
     }
   }
   for (const n of [...knownGroups]) if (!names.includes(n)) knownGroups.delete(n);
-  if (session.group && !names.includes(session.group)) session.group = null;
+  // 폴더가 사라진 그룹의 터미널은 끈다
+  for (const k of [...sessions.keys()]) if (k !== HOME_KEY && !names.includes(k)) killSession(k);
+  if (activeGroup && !names.includes(activeGroup)) activeGroup = null;
   send('groups-changed');
 }
 
@@ -481,26 +487,28 @@ function watchRoot() {
 function send(ch, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(ch, payload);
 }
-function killSession() {
-  const p = session.pty;
-  session.pty = null;
-  if (p) { try { p.kill(); } catch {} }
+function killSession(key) {
+  const s = sessions.get(key);
+  if (!s) return;
+  sessions.delete(key);
+  try { s.pty.kill(); } catch {}
 }
-function sessionBanner() {
-  const g = session.group;
+function killAllSessions() {
+  for (const k of [...sessions.keys()]) killSession(k);
+}
+function sessionBanner(g) {
   const lines = [g ? `● 컨텍스트 그룹: ${g} · 새 세션` : '● 컨텍스트 그룹 없음 · 새 세션', '  claude, agy, opencode 등을 입력해 AI를 시작하세요.'];
   return [...lines, ''];
 }
-function startSession(cols, rows) {
-  killSession();
+function startSession(group, cols, rows) {
+  const key = keyOf(group);
+  killSession(key);   // 같은 그룹의 이전 터미널만 끈다 (리셋)
   // 그룹 세션은 그 그룹 폴더에서, "그룹 없음"은 최상위 폴더에서 시작
-  if (session.group) scaffoldGroup(session.group); else fs.mkdirSync(groupsDir(), { recursive: true });
-  const cwd = session.group ? path.join(groupsDir(), session.group) : config.rootDir;
-  session.startedAsHome = session.group === null;
-  session.createdGroup = false;
+  if (group) scaffoldGroup(group); else fs.mkdirSync(groupsDir(), { recursive: true });
+  const cwd = group ? path.join(groupsDir(), group) : config.rootDir;
   const shellFile = IS_WIN ? 'powershell.exe' : (process.env.SHELL || 'bash');
   // 안내 문구는 PowerShell이 직접 출력한다. 화면(xterm)에 미리 써 두면 ConPTY가 시작하면서 화면을 지워 사라진다.
-  const psArgs = ['-NoLogo', '-NoExit', '-Command', sessionBanner().map(l => `Write-Host '${l.replace(/'/g, "''")}' -ForegroundColor DarkGray`).join('; ')];
+  const psArgs = ['-NoLogo', '-NoExit', '-Command', sessionBanner(group).map(l => `Write-Host '${l.replace(/'/g, "''")}' -ForegroundColor DarkGray`).join('; ')];
   const p = pty.spawn(shellFile, IS_WIN ? psArgs : [], {
     name: 'xterm-256color',
     cols: Math.max(20, cols | 0) || 100,
@@ -508,9 +516,11 @@ function startSession(cols, rows) {
     cwd,
     env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
   });
-  session.pty = p;
-  p.onData(data => { if (session.pty === p) send('pty-data', data); });
-  p.onExit(() => { if (session.pty === p) { session.pty = null; send('pty-exit'); } });
+  // key는 "그룹 없음" 세션이 새 그룹으로 옮겨질 때 바뀔 수 있어서 객체에 둔다
+  const s = { key, pty: p, startedAsHome: group === null, createdGroup: false };
+  sessions.set(key, s);
+  p.onData(data => { if (sessions.get(s.key) === s) send('pty-data', { key: s.key, data }); });
+  p.onExit(() => { if (sessions.get(s.key) === s) { sessions.delete(s.key); send('pty-exit', { key: s.key }); } });
 }
 
 // ---------- 바탕화면에 박아두기 (Windows) ----------
@@ -605,19 +615,6 @@ function setCollapsed(v) {
   rebuildTray();
 }
 
-// ---------- 통과 모드 ----------
-// 클릭이 창을 지나가 뒤의 바탕화면 아이콘·폴더가 잡히게 한다. 창은 더 흐려진다.
-let passthrough = false;
-function setPassthrough(v) {
-  passthrough = !!v;
-  if (!win) return;
-  win.setIgnoreMouseEvents(passthrough);
-  win.setOpacity(passthrough ? Math.min(config.opacity || 1, 0.3) : (config.opacity || 1));
-  if (passthrough) win.blur();
-  send('passthrough', passthrough);
-  rebuildTray();
-}
-
 // ---------- window ----------
 function bringUp() {
   if (!win) return;
@@ -639,8 +636,6 @@ function createWindow() {
     // plugins: PDF 미리보기에 Chromium 내장 PDF 뷰어를 쓴다
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, plugins: true }
   });
-  win.on('maximize', () => send('maximized', true));
-  win.on('unmaximize', () => send('maximized', false));
   win.setOpacity(config.opacity || 1);
   win.loadFile(path.join(__dirname, 'index.html'));
   win.once('ready-to-show', () => {
@@ -684,7 +679,6 @@ function createTray() {
   tray.setToolTip('ContextPin');
   const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: '앞으로 가져오기', click: bringUp },
-    { label: '통과 모드 (Ctrl+Alt+Space)', type: 'checkbox', checked: passthrough, click: m => setPassthrough(m.checked) },
     { label: '줄이기', type: 'checkbox', checked: !!config.collapsed, click: m => setCollapsed(m.checked) },
     { label: '위치 잠금', type: 'checkbox', checked: !!config.locked, click: m => setLocked(m.checked) },
     { type: 'separator' },
@@ -692,7 +686,7 @@ function createTray() {
   ]));
   rebuildTray = rebuild;
   rebuild();
-  tray.on('click', () => { if (passthrough) setPassthrough(false); bringUp(); });
+  tray.on('click', bringUp);
 }
 
 // ---------- IPC ----------
@@ -706,61 +700,65 @@ function handle(channel, fn) {
 handle('state', () => ({
   rootDir: config.rootDir,
   groups: listGroups(),
-  active: session.group,
-  alive: !!session.pty,
+  active: activeGroup,
+  alive: sessions.has(keyOf(activeGroup)),
+  live: [...sessions.keys()],   // 터미널이 살아 있는 그룹 ('' = 그룹 없음)
   theme: config.theme,
   locked: config.locked,
   collapsed: config.collapsed,
-  passthrough,
   isWin: IS_WIN,
   opacity: config.opacity,
   fontSize: config.fontSize,
   autoStart: config.autoStart,
-  maximized: !!(win && win.isMaximized()),
   readmeGroup: README_GROUP
 }));
 
 handle('choose-root', async () => {
   const r = await dialog.showOpenDialog(win, { title: '컨텍스트 그룹을 저장할 폴더', properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths[0]) return null;
-  killSession();
-  config.rootDir = r.filePaths[0];
+  killAllSessions();
+  // groups 폴더 자체를 고르면 그 위 폴더를 쓴다 (그대로 쓰면 groups\groups\가 생긴다. 실제로 겪음)
+  let dir = r.filePaths[0];
+  if (path.basename(dir).toLowerCase() === 'groups') dir = path.dirname(dir);
+  config.rootDir = dir;
   config.lastGroup = null;
-  session.group = null;
+  activeGroup = null;
   saveConfig();
   watchRoot();
   return config.rootDir;
 });
 
-// 그룹 선택: 같은 그룹이면 아무것도 안 함, 다르면 새 세션
+// 그룹 선택: 선택만 바꾼다. 이전 그룹의 터미널은 끄지 않는다.
+// alive: 고른 그룹에 살아 있는 터미널이 있는지 (없으면 화면 쪽이 session-start로 새로 연다)
 handle('select', name => {
   if (!config.rootDir) throw new Error('먼저 폴더를 선택하세요.');
   const next = name === null ? null : cleanGroupName(name);
   if (next !== null) groupDir(next);
-  if (next === session.group && session.pty) return { changed: false };
-  killSession();
-  session.group = next;
+  const alive = sessions.has(keyOf(next));
+  if (next === activeGroup) return { changed: false, alive };
+  activeGroup = next;
   config.lastGroup = next;
   saveConfig();
-  return { changed: true };
+  return { changed: true, alive };
 });
 
 // 앱 시작 시: 마지막 그룹으로 새 세션
 handle('restore', () => {
   if (!config.rootDir) return null;
   const names = listGroups().map(g => g.name);
-  session.group = config.lastGroup && names.includes(config.lastGroup) ? config.lastGroup : null;
-  return session.group;
+  activeGroup = config.lastGroup && names.includes(config.lastGroup) ? config.lastGroup : null;
+  return activeGroup;
 });
 
 handle('session-start', (cols, rows) => {
   if (!config.rootDir) throw new Error('먼저 폴더를 선택하세요.');
-  startSession(cols, rows);
-  return session.group;
+  startSession(activeGroup, cols, rows);
+  return activeGroup;
 });
-ipcMain.on('pty-write', (_e, data) => { if (session.pty) session.pty.write(data); });
-ipcMain.on('pty-resize', (_e, cols, rows) => {
-  if (session.pty && cols > 0 && rows > 0) { try { session.pty.resize(cols, rows); } catch {} }
+ipcMain.on('pty-write', (_e, key, data) => { const s = sessions.get(key); if (s) s.pty.write(data); });
+ipcMain.on('pty-resize', (_e, key, cols, rows) => {
+  const s = sessions.get(key);
+  if (s && cols > 0 && rows > 0) { try { s.pty.resize(cols, rows); } catch {} }
 });
 
 handle('group-create', name => {
@@ -786,9 +784,10 @@ handle('group-delete', async name => {
     detail: '그룹 폴더와 안의 컨텍스트 파일이 모두 휴지통으로 이동합니다. 휴지통에서 되살릴 수 있어요.'
   });
   if (r.response !== 0) return { deleted: false };
-  const wasActive = session.group === n;
-  // 터미널이 그 폴더 안에서 돌고 있으면 Windows가 폴더를 잠그므로 먼저 끈다
-  if (wasActive) { killSession(); session.group = null; config.lastGroup = null; saveConfig(); await new Promise(r2 => setTimeout(r2, 400)); }
+  const wasActive = activeGroup === n;
+  // 터미널이 그 폴더 안에서 돌고 있으면 Windows가 폴더를 잠그므로 먼저 끈다 (선택 여부와 상관없이)
+  if (sessions.has(n)) { killSession(n); await new Promise(r2 => setTimeout(r2, 400)); }
+  if (wasActive) { activeGroup = null; config.lastGroup = null; saveConfig(); }
   await shell.trashItem(dir);
   knownGroups.delete(n);
   return { deleted: true, wasActive };
@@ -804,18 +803,12 @@ handle('open-file', (group, rel) => shell.openPath(contextPath(group, rel)));
 handle('open-folder', group => shell.openPath(group ? groupDir(group) : config.rootDir));
 
 // 오른쪽 위 창 버튼: 줄이기(가로 막대) / 키우기 / 닫기(종료)
-handle('win-maximize', () => {
-  if (config.collapsed) setCollapsed(false);
-  win.isMaximized() ? win.unmaximize() : win.maximize();
-  return win.isMaximized();
-});
 handle('win-close', () => { quitting = true; app.quit(); return true; });
 
 const THEMES = ['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet', 'black'];
 handle('set-theme', t => { if (THEMES.includes(t)) { config.theme = t; saveConfig(); } return config.theme; });
 handle('set-locked', v => { setLocked(v); return config.locked; });
 handle('set-collapsed', v => { setCollapsed(v); return config.collapsed; });
-handle('set-passthrough', v => { setPassthrough(v); return passthrough; });
 handle('snap-right', () => {
   if (config.collapsed) setCollapsed(false);
   const cur = win.getBounds();
@@ -825,11 +818,12 @@ handle('snap-right', () => {
   saveConfig();
   return true;
 });
-handle('quit', () => { quitting = true; app.quit(); return true; });
-handle('set-opacity', v => { config.opacity = Math.min(1, Math.max(0.3, Number(v) || 1)); if (!passthrough) win.setOpacity(config.opacity); saveConfig(); return config.opacity; });
+handle('set-opacity', v => { config.opacity = Math.min(1, Math.max(0.3, Number(v) || 1)); win.setOpacity(config.opacity); saveConfig(); return config.opacity; });
 function applyAutoStart() {
   // 설치된 앱에서만 등록 (npm start로 띄운 개발 실행은 등록하지 않음)
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!config.autoStart });
+  // CONTEXTPIN_USER_DATA로 띄운 테스트 실행도 등록하지 않는다. 자동 실행 항목 이름이 설치본과 같아서
+  // dist/win-unpacked 같은 테스트 경로로 설치본의 항목을 덮어쓰게 된다 (실제로 겪음).
+  if (app.isPackaged && !process.env.CONTEXTPIN_USER_DATA) app.setLoginItemSettings({ openAtLogin: !!config.autoStart });
 }
 
 handle('set-settings', s => {
@@ -840,8 +834,11 @@ handle('set-settings', s => {
 });
 
 // ---------- app ----------
-// 개발·테스트용: 실제 설정(%APPDATA%\context-pin)을 건드리지 않고 따로 띄울 때
-if (process.env.CONTEXTPIN_USER_DATA) app.setPath('userData', process.env.CONTEXTPIN_USER_DATA);
+// 설정 폴더는 %APPDATA%\context-pin 으로 고정한다. 0.9.0은 productName이 없어서 이 이름을 썼다.
+// 0.10.0에서 productName("ContextPin")을 넣자 Electron이 %APPDATA%\ContextPin 을 쓰게 되어
+// 기존 설정(rootDir 등)을 못 찾고, 단일 인스턴스 잠금도 갈라져 옛 버전과 동시에 떴다 (실제로 겪음).
+// CONTEXTPIN_USER_DATA: 개발·테스트용. 실제 설정을 건드리지 않고 따로 띄울 때.
+app.setPath('userData', process.env.CONTEXTPIN_USER_DATA || path.join(app.getPath('appData'), 'context-pin'));
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -866,9 +863,7 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     watchRoot();
     watchExplorer();
-    globalShortcut.register('Control+Alt+Space', () => setPassthrough(!passthrough));
   });
-  app.on('before-quit', () => { quitting = true; killSession(); });
-  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('before-quit', () => { quitting = true; killAllSessions(); });
   app.on('window-all-closed', () => {});
 }

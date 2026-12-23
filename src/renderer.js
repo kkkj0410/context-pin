@@ -31,7 +31,8 @@ function termTheme(id) {
 }
 function applyTheme(id) {
   document.body.dataset.theme = id;
-  term.options.theme = termTheme(id);
+  curTheme = id;
+  for (const t of terms.values()) t.term.options.theme = termTheme(id);
 }
 
 let state = { groups: [], active: null };
@@ -77,55 +78,107 @@ function fileKind(it) {
 const KIND_ICON = { image: '▣', pdf: '▤', audio: '♪', video: '▶', md: '·', table: '▦', text: '·', office: '▤', archive: '▧', other: '◦' };
 const fileUrl = (group, rel) => `cpfile://local/${encodeURIComponent(group)}/${rel.split('/').map(encodeURIComponent).join('/')}`;
 
-// ---------- terminal (보기 전용) ----------
-const term = new Terminal({
+// ---------- 터미널: 그룹마다 하나 ----------
+// 다른 그룹으로 옮겨도 이전 그룹의 터미널(xterm + main 쪽 pty)은 그대로 둔다. 지금 그룹 것만 보인다.
+// 키는 그룹 이름, '' = 그룹 없음.
+const keyOf = g => (g === null || g === undefined) ? '' : g;
+const terms = new Map();   // key -> { key, term, fit, el, exited }
+let shownKey = null;
+let curTheme = 'black';
+const TERM_OPTS = {
   fontFamily: '"D2Coding", "Cascadia Mono", Consolas, "Malgun Gothic", monospace',
-  fontSize: 13,
   lineHeight: 1.25,
-  theme: termTheme('black'),
   cursorBlink: true,
   scrollback: 5000
-});
-const fit = new FitAddon.FitAddon();
-term.loadAddon(fit);
-term.open($('term'));
-const write = d => window.cp.ptyWrite(d);
-term.onData(write);   // 터미널에 바로 입력
-// Ctrl+C: 고른 글자가 있으면 복사, 없으면 그대로 터미널로 (실행 중단) / Ctrl+V: 붙여넣기
-term.attachCustomKeyEventHandler(e => {
-  if (e.type !== 'keydown') return true;
-  const k = e.key.toLowerCase();
-  if (e.ctrlKey && !e.shiftKey && k === 'c' && term.hasSelection()) {
-    navigator.clipboard.writeText(term.getSelection());
-    term.clearSelection();
-    return false;
-  }
-  if (e.ctrlKey && k === 'v') {
-    e.preventDefault();
-    navigator.clipboard.readText().then(t => t && term.paste(t));
-    return false;
-  }
-  return true;
-});
+};
+function getTerm(key) {
+  let t = terms.get(key);
+  if (t) return t;
+  const el = document.createElement('div');
+  el.className = 'term-pane';
+  el.style.visibility = 'hidden';
+  $('term').appendChild(el);
+  const term = new Terminal({ ...TERM_OPTS, fontSize: state.fontSize || 13, theme: termTheme(curTheme) });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(el);
+  // t.key는 "그룹 없음" 세션이 새 그룹으로 옮겨질 때 바뀔 수 있다
+  t = { key, term, fit, el, exited: false };
+  term.onData(d => window.cp.ptyWrite(t.key, d));   // 터미널에 바로 입력
+  // Ctrl+C: 고른 글자가 있으면 복사, 없으면 그대로 터미널로 (실행 중단) / Ctrl+V: 붙여넣기
+  term.attachCustomKeyEventHandler(e => {
+    if (e.type !== 'keydown') return true;
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey && !e.shiftKey && k === 'c' && term.hasSelection()) {
+      navigator.clipboard.writeText(term.getSelection());
+      term.clearSelection();
+      return false;
+    }
+    if (e.ctrlKey && k === 'v') {
+      e.preventDefault();
+      navigator.clipboard.readText().then(x => x && term.paste(x));
+      return false;
+    }
+    return true;
+  });
+  terms.set(key, t);
+  return t;
+}
+const shownTerm = () => terms.get(shownKey);
+function focusTerm() { const t = shownTerm(); if (t) t.term.focus(); }
 function doFit() {
-  try { fit.fit(); window.cp.ptyResize(term.cols, term.rows); } catch {}
+  const t = shownTerm();
+  if (!t) return;
+  try { t.fit.fit(); window.cp.ptyResize(t.key, t.term.cols, t.term.rows); } catch {}
+}
+function showTerm(key) {
+  const t = getTerm(key);
+  for (const x of terms.values()) x.el.style.visibility = x === t ? 'visible' : 'hidden';
+  shownKey = key;
+  $('exited').classList.toggle('hidden', !t.exited);
+  doFit();
+  t.term.focus();
+  return t;
+}
+function disposeTerm(key) {
+  const t = terms.get(key);
+  if (!t) return;
+  t.term.dispose();
+  t.el.remove();
+  terms.delete(key);
+  if (shownKey === key) shownKey = null;
 }
 new ResizeObserver(doFit).observe($('term'));
-window.cp.onPtyData(d => term.write(d));
-window.cp.onPtyExit(() => $('exited').classList.remove('hidden'));
+window.cp.onPtyData(({ key, data }) => { const t = terms.get(key); if (t) t.term.write(data); });
+window.cp.onPtyExit(({ key }) => {
+  const t = terms.get(key);
+  if (!t) return;
+  t.exited = true;
+  if (key === shownKey) $('exited').classList.remove('hidden');
+});
 
+// 지금 그룹의 터미널만 새로 시작한다 (다른 그룹 터미널은 그대로)
 async function newSession() {
-  term.reset();
+  const t = showTerm(keyOf(state.active));
+  t.term.reset();
+  t.exited = false;
   $('exited').classList.add('hidden');
   // 안내 문구는 main.js(sessionBanner)에서 PowerShell이 출력한다
   doFit();
-  await safe(() => window.cp.sessionStart(term.cols, term.rows));
-  term.focus();
+  await safe(() => window.cp.sessionStart(t.term.cols, t.term.rows));
+  t.term.focus();
+}
+// 고른 그룹의 터미널을 보여준다. 살아 있는(또는 종료 화면이 남은) 터미널이 있으면 그대로, 없으면 새로 연다.
+async function openGroupTerm(alive) {
+  const key = keyOf(state.active);
+  const t = terms.get(key);
+  if (t && (alive || t.exited)) showTerm(key);
+  else await newSession();
 }
 
 $('reopenBtn').addEventListener('click', newSession);
 // 리셋: 지금 그룹 그대로 터미널만 새로
-$('resetBtn').addEventListener('click', async () => { if (state.rootDir) { await newSession(); toast('터미널을 초기화했어요.'); } });
+$('resetBtn').addEventListener('click', async () => { if (state.rootDir) { await newSession(); toast('이 그룹의 터미널을 새로 시작했어요.'); } });
 
 // ---------- state & sidebar ----------
 async function refresh() {
@@ -140,21 +193,22 @@ async function refresh() {
 
 function render() {
   $('rootBtn').textContent = state.rootDir ? '📁 ' + state.rootDir : '폴더 선택…';
-  if (term.options.theme.background !== termTheme(state.theme || 'black').background) applyTheme(state.theme || 'black');
+  if (curTheme !== (state.theme || 'black') || document.body.dataset.theme !== curTheme) applyTheme(state.theme || 'black');
   document.body.classList.toggle('locked', !!state.locked);
   applyCollapsed(!!state.collapsed);
-  applyPass(!!state.passthrough);
-  applyMaximized(!!state.maximized);
   $('lockMark').classList.toggle('hidden', !state.locked);
   $('empty').classList.toggle('hidden', !!state.rootDir);
   $('noneItem').classList.toggle('active', state.active === null);
+  const live = new Set(state.live || []);
+  $('noneItem').classList.toggle('live', live.has(''));
   $('readmeBar').classList.toggle('hidden', !state.active || state.active !== state.readmeGroup);
 
   const list = $('groupList');
   list.innerHTML = '';
   for (const g of state.groups) {
     const item = document.createElement('div');
-    item.className = 'item' + (g.name === state.active ? ' active' : '') + (fresh.has(g.name) ? ' new' : '');
+    item.className = 'item' + (g.name === state.active ? ' active' : '') + (live.has(g.name) ? ' live' : '') + (fresh.has(g.name) ? ' new' : '');
+    if (live.has(g.name) && g.name !== state.active) item.title = '터미널이 실행 중이에요';
     const dot = document.createElement('span'); dot.className = 'dot';
     const label = document.createElement('span'); label.className = 'label'; label.textContent = g.name;
     const tok = document.createElement('span'); tok.className = 'tok';
@@ -181,7 +235,7 @@ function render() {
   const g = groupByName(state.active);
   $('title').textContent = g ? g.name : '그룹 없음';
   $('subtitle').textContent = g
-    ? `컨텍스트 약 ${fmt(g.tokens)} 토큰 · 다른 그룹을 누르면 새 세션이 시작돼요`
+    ? `컨텍스트 약 ${fmt(g.tokens)} 토큰 · 다른 그룹으로 옮겨도 이 터미널은 그대로 남아요`
     : '그룹을 고르면 그 그룹 폴더에서 터미널이 열려요';
 }
 
@@ -234,14 +288,15 @@ function renderTree(box, g, items, max) {
   }
 }
 
-// 그룹 선택: 같은 그룹이면 아무 일 없음, 다른 그룹이면 확인 없이 새 세션
+// 그룹 선택: 같은 그룹이면 아무 일 없음. 다른 그룹이면 그 그룹의 터미널로 바꾼다 (이전 그룹 터미널은 그대로)
 async function select(name) {
   if (!state.rootDir) return;
   const r = await safe(() => window.cp.select(name));
-  if (!r || !r.changed) { term.focus(); return; }
+  if (!r) return;
+  if (!r.changed) { focusTerm(); return; }
   state.active = name;
   render();
-  await newSession();
+  await openGroupTerm(r.alive);
   await refresh();
 }
 
@@ -252,7 +307,7 @@ for (const chip of document.querySelectorAll('#readmeBar .rb-chip')) {
   chip.addEventListener('click', async () => {
     await navigator.clipboard.writeText(chip.textContent);
     toast(`"${chip.textContent}" 복사했어요. AI에게 붙여 넣으세요 (Ctrl+V).`);
-    term.focus();
+    focusTerm();
   });
 }
 
@@ -260,40 +315,66 @@ async function deleteGroup(name) {
   const r = await safe(() => window.cp.groupDelete(name));
   if (!r || !r.deleted) return;
   toast(`"${name}" 그룹을 휴지통으로 보냈어요.`);
+  disposeTerm(name);
   if (r.wasActive) {
     state.active = null;
     render();
-    await newSession();
+    const s = await safe(() => window.cp.state());
+    await openGroupTerm(!!(s && s.alive));   // "그룹 없음" 터미널이 있으면 그걸 보여준다
   }
   await refresh();
 }
 
-window.cp.onAutoSelected(({ group }) => {
+window.cp.onAutoSelected(({ group, from }) => {
+  // "그룹 없음" 터미널이 그대로 새 그룹의 터미널이 된다
+  const t = terms.get(from);
+  if (t) { terms.delete(from); t.key = group; terms.set(group, t); if (shownKey === from) shownKey = group; }
   state.active = group;
   toast(`새 그룹 "${group}"을(를) 만들었어요. 지금 세션에서 그대로 이어집니다.`);
   refresh();
 });
-window.cp.onGroupsChanged(() => refresh());
+window.cp.onGroupsChanged(async () => {
+  await refresh();
+  // 폴더가 사라진 그룹의 터미널 정리 (main이 pty는 이미 껐다)
+  const names = new Set(state.groups.map(g => g.name));
+  for (const k of [...terms.keys()]) if (k !== '' && !names.has(k)) disposeTerm(k);
+  if (shownKey === null && state.rootDir) await openGroupTerm(state.alive);
+});
 
 // ---------- sidebar actions ----------
 async function chooseRoot() {
   const d = await safe(() => window.cp.chooseRoot());
   if (!d) return;
   knownGroups = null;
+  for (const k of [...terms.keys()]) disposeTerm(k);   // main이 모든 터미널을 껐다
   await refresh();
   await newSession();
 }
 $('rootBtn').addEventListener('click', chooseRoot);
 $('emptyRootBtn').addEventListener('click', chooseRoot);
 
+// 새 그룹: + 버튼 → 이름을 넣는 창
+function openNewGroup() {
+  $('newGroupName').value = '';
+  $('newGroupModal').classList.remove('hidden');
+  $('newGroupName').focus();
+}
+function closeNewGroup() {
+  $('newGroupModal').classList.add('hidden');
+  focusTerm();
+}
+$('newGroupBtn').addEventListener('click', openNewGroup);
+$('newGroupCancel').addEventListener('click', closeNewGroup);
+$('newGroupModal').addEventListener('mousedown', e => { if (e.target === $('newGroupModal')) closeNewGroup(); });
+$('newGroupModal').addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) closeNewGroup(); });
+
 $('newGroup').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('newGroupName').value.trim();
   if (!name) return;
   safe(async () => {
-    const n = await window.cp.groupCreate(name);
-    $('newGroupName').value = '';
-    term.focus();
+    const n = await window.cp.groupCreate(name); // 실패하면 창은 열린 채로 오류만 보인다
+    closeNewGroup();
     toast(`"${n}" 그룹을 만들었어요. 누르면 그 그룹으로 새 세션이 시작돼요.`);
     await refresh();
   });
@@ -302,7 +383,7 @@ $('newGroup').addEventListener('submit', e => {
 $('folderBtn').addEventListener('click', () => safe(() => window.cp.openFolder(state.active)));
 window.cp.onLocked(v => { state.locked = v; render(); });
 
-// ---------- 접기 / 통과 모드 ----------
+// ---------- 줄이기 ----------
 function applyCollapsed(v) {
   const was = document.body.classList.contains('collapsed');
   document.body.classList.toggle('collapsed', v);
@@ -312,32 +393,15 @@ function applyCollapsed(v) {
   const b = document.createElement('b');
   b.textContent = g || '그룹 없음';
   $('stripGroup').appendChild(b);
-  if (was && !v) setTimeout(() => { doFit(); term.focus(); }, 80);
-}
-function applyPass(v) {
-  $('passBanner').classList.toggle('hidden', !v);
-  $('passBtn').classList.toggle('on', v);
-  $('stripPassBtn').classList.toggle('on', v);
+  if (was && !v) setTimeout(() => { doFit(); focusTerm(); }, 80);
 }
 window.cp.onCollapsed(v => { state.collapsed = v; applyCollapsed(v); });
-window.cp.onPassthrough(v => { state.passthrough = v; applyPass(v); });
 
-// 오른쪽 위 창 버튼
-const MAX_SVG = '<svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>';
-const RESTORE_SVG = '<svg viewBox="0 0 12 12"><rect x="2.5" y="4" width="5.5" height="5.5" rx="1"/><path d="M4.5 4V2.8c0-.2.1-.3.3-.3h4.4c.2 0 .3.1.3.3v4.4c0 .2-.1.3-.3.3H8"/></svg>';
-function applyMaximized(v) {
-  $('maxBtn').innerHTML = v ? RESTORE_SVG : MAX_SVG;
-  $('maxBtn').title = v ? '원래 크기로' : '키우기';
-}
-window.cp.onMaximized(v => { state.maximized = v; applyMaximized(v); setTimeout(doFit, 60); });
+// 오른쪽 위 창 버튼: 줄이기 / 닫기
 $('minBtn').addEventListener('click', () => safe(() => window.cp.setCollapsed(true)));
-$('maxBtn').addEventListener('click', () => safe(() => window.cp.winMaximize()));
 $('closeBtn').addEventListener('click', () => window.cp.winClose());
 $('stripCloseBtn').addEventListener('click', () => window.cp.winClose());
 $('expandBtn').addEventListener('click', () => safe(() => window.cp.setCollapsed(false)));
-const enterPass = () => safe(() => window.cp.setPassthrough(true));
-$('passBtn').addEventListener('click', enterPass);
-$('stripPassBtn').addEventListener('click', enterPass);
 
 // ---------- 파일 보기 ----------
 // 종류별로 연다: 글 파일은 편집기, md·csv는 미리보기(편집 전환 가능), 이미지·PDF·소리·영상은 미리보기,
@@ -445,7 +509,7 @@ async function closeFile(keepFocus) {
   viewing = null;
   $('fileView').innerHTML = '';   // 영상·소리 재생을 멈춘다
   $('fileModal').classList.add('hidden');
-  if (!keepFocus) term.focus();
+  if (!keepFocus) focusTerm();
 }
 $('fileClose').addEventListener('click', () => closeFile());
 $('fileModal').addEventListener('mousedown', e => { if (e.target === $('fileModal')) closeFile(); });
@@ -573,7 +637,6 @@ $('locked').addEventListener('change', e => safe(async () => {
   state.locked = await window.cp.setLocked(e.target.checked);
   render();
 }));
-$('quitBtn').addEventListener('click', () => window.cp.quit());
 $('snapBtn').addEventListener('click', () => safe(() => window.cp.snapRight()));
 
 $('settingsBtn').addEventListener('click', () => {
@@ -588,7 +651,7 @@ $('opacity').addEventListener('input', e => window.cp.setOpacity(e.target.value)
 $('settingsClose').addEventListener('click', () => safe(async () => {
   const fontSize = Number($('fontSize').value) || 13;
   await window.cp.setSettings({ fontSize, autoStart: $('autoStart').checked });
-  term.options.fontSize = fontSize;
+  for (const t of terms.values()) t.term.options.fontSize = fontSize;
   doFit();
   $('settingsModal').classList.add('hidden');
   await refresh();
@@ -597,7 +660,6 @@ $('settingsClose').addEventListener('click', () => safe(async () => {
 // ---------- start: 마지막 그룹으로 새 세션 ----------
 (async () => {
   await refresh();
-  term.options.fontSize = state.fontSize || 13;
   if (!state.rootDir) return;
   state.active = await safe(() => window.cp.restore());
   if (state.active === undefined) state.active = null;

@@ -5,7 +5,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 사용자는 터미널에서 claude, agy, opencode, codex 같은 AI CLI를 직접 실행한다. 앱은 AI를 직접 부르지 않는다.
 그룹을 고르면 그 그룹 폴더(`groups/<이름>/`)에서 터미널이 새로 열리고, AI는 그 폴더 안에서 시작한다.
 
-- 현재 버전: 0.10.0
+- 현재 버전: 0.11.0
 - 사용자 문서: `README.md` (설치·사용법). 이 파일은 개발용 설명이다.
 
 ## 핵심 설계 원칙
@@ -24,18 +24,17 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 
 | 상황 | 동작 |
 |---|---|
-| 다른 그룹 클릭 | 확인 없이 터미널을 끄고, 그 그룹 폴더에서 새 세션(빈 PowerShell)을 연다. AI가 응답 중이어도 같다 |
+| 다른 그룹 클릭 | 이전 그룹의 터미널은 끄지 않고 뒤에 둔다 (0.11.0, 사용자 요청). 고른 그룹에 살아 있는 터미널이 있으면 그걸 보여주고, 없으면 그 그룹 폴더에서 새 세션(빈 PowerShell)을 연다 |
 | 같은 그룹 다시 클릭 | 아무 일도 없다 |
-| 앱 재시작 | 마지막 그룹(`config.lastGroup`)으로 새 세션을 연다 |
-| ↻ 리셋 버튼 | 그룹은 그대로 두고 터미널만 새로 연다 |
-| "그룹 없음" | `rootDir`에서 터미널을 연다. 이 세션에서 `groups/<이름>/`이 처음 생기면 그 그룹을 자동 선택한다. 세션은 유지하고, 한 세션에서 한 번만 한다 |
+| 앱 재시작 | 마지막 그룹(`config.lastGroup`)으로 새 세션을 연다 (터미널은 모두 새로) |
+| ↻ 리셋 버튼 | 그룹은 그대로 두고 지금 그룹의 터미널만 새로 연다 |
+| "그룹 없음" | `rootDir`에서 터미널을 연다. 이 세션에서 `groups/<이름>/`이 처음 생기면 그 그룹을 자동 선택한다. 세션은 유지하고(그 터미널이 새 그룹의 터미널이 된다), 한 세션에서 한 번만 한다. 그 그룹에 이미 터미널이 있으면 하지 않는다 |
 | 그룹 선택 중 새 그룹 폴더가 생김 | 자동 선택하지 않는다. 목록에만 추가한다 |
-| + 새 그룹 버튼 | 목록에만 추가한다. 세션은 유지한다 (`appCreated`로 자동 선택 대상에서 뺌) |
-| 그룹 삭제 (휴지통 아이콘 / 우클릭) | 확인한 뒤 `shell.trashItem`으로 휴지통에 보낸다. 지금 쓰는 그룹이면 먼저 pty를 끄고(폴더 잠금 해제) "그룹 없음" 새 세션으로 간다 |
+| + 새 그룹 버튼 | 이름 입력 창(`#newGroupModal`)을 띄우고, 확인하면 만든다. 목록에만 추가한다. 세션은 유지한다 (`appCreated`로 자동 선택 대상에서 뺌) |
+| 그룹 삭제 (휴지통 아이콘 / 우클릭) | 확인한 뒤 `shell.trashItem`으로 휴지통에 보낸다. 그 그룹의 pty가 있으면 먼저 끈다(폴더 잠금 해제). 지금 쓰는 그룹이었으면 "그룹 없음"으로 간다 (그 터미널이 살아 있으면 그대로 보여준다) |
 | 새 세션 시작 화면 | 빈 터미널과 "claude, agy, opencode 등을 입력해 AI를 시작하세요" 안내만 보여준다. CLI를 자동으로 실행하지 않는다 |
-| 오른쪽 위 − (줄이기) | 창을 높이 40px 가로 막대로 줄인다. 왼쪽 위 위치와 폭은 그대로. 막대의 □로 원래 크기 |
-| 오른쪽 위 □ (키우기) | 최대화 / 원래 크기. 줄인 상태면 먼저 펼친다 |
-| 오른쪽 위 × (닫기) | 앱 종료 (트레이의 종료와 같다) |
+| 오른쪽 위 − (줄이기) | 창을 높이 40px 가로 막대로 줄인다. 왼쪽 위 위치와 폭은 그대로. 막대의 ⌄로 원래 크기 |
+| 오른쪽 위 × (닫기) | 앱 종료 (트레이의 종료와 같다). 0.11.0부터 키우기(□) 버튼과 설정의 "ContextPin 종료" 버튼은 없다 (사용자 요청) |
 | 파일 클릭 | 종류별로 모달에서 연다 (아래 renderer.js 참고) |
 
 ## 폴더 구조
@@ -73,9 +72,9 @@ context-pin/
    └─ <그룹 이름>\         ← 그룹 세션의 작업 폴더. 사이드바 트리의 루트
       ├─ *.md, *.json, 이미지, PDF 등 (형식 제한 없음)
       └─ 하위 폴더 허용
-%APPDATA%\context-pin\config.json   ← 설정
-%LOCALAPPDATA%\Programs\ContextPin\resources\app\src\            ← 설치된 앱의 소스 (asar 아님, 고치면 재시작 후 반영)
-%LOCALAPPDATA%\Programs\ContextPin\resources\app\src.original\   ← 첫 실행 때 만드는 원본 백업 (망가지면 src에 덮어쓰기)
+%APPDATA%\context-pin\config.json   ← 설정. main.js 끝에서 userData를 이 폴더로 고정한다 (productName 때문에 %APPDATA%\ContextPin 으로 바뀌는 것 방지)
+%LOCALAPPDATA%\Programs\context-pin\resources\app\src\            ← 설치된 앱의 소스 (asar 아님, 고치면 재시작 후 반영)
+%LOCALAPPDATA%\Programs\context-pin\resources\app\src.original\   ← 첫 실행 때 만드는 원본 백업 (망가지면 src에 덮어쓰기)
 ```
 
 `groups/` 안에서 `.`이나 `_`로 시작하는 폴더는 무시한다.
@@ -86,10 +85,11 @@ context-pin/
 
 ### main.js 주요 부분
 
-- **config**: `loadConfig`/`saveConfig`. `defaultsVersion`으로 기본값이 바뀌었을 때 기존 사용자 설정에 한 번만 적용한다 (현재 4).
+- **config**: `loadConfig`/`saveConfig`. `defaultsVersion`으로 기본값이 바뀌었을 때 기존 사용자 설정에 한 번만 적용한다 (현재 5).
     - v2: 테마 black, 위치 초기화
     - v3: 투명도 0.75
     - v4: 960×640, 접기 해제
+    - v5: 테마 black, 투명도 0.9 (0.11.0)
 - **그룹/파일**
     - `listGroups`, `readTree`: 트리를 만들고 텍스트 파일 토큰 수를 대략 계산한다. 영문은 4글자당 1, 그 외 문자는 1글자당 1.
     - `contextPath`: 그룹 폴더 밖으로 나가는 경로를 막는다.
@@ -116,8 +116,12 @@ context-pin/
 - **cpfile 프로토콜**: `cpfile://local/<그룹>/<상대 경로>` → 그룹 폴더의 파일. 이미지·PDF·소리·영상 미리보기용.
   `protocol.handle`에서 `contextPath`로 경로를 검사하고 `net.fetch(file://)`로 돌려준다.
     - `cleanGroupName`: Windows에서 쓸 수 없는 문자를 거른다.
-- **세션**: pty는 하나(`session.pty`)만 있다. `startSession`에서 `@lydell/node-pty`로 `powershell.exe -NoLogo`를 띄운다. `killSession`으로 끈다.
-    - `session.startedAsHome`, `session.createdGroup`은 "그룹 없음" 자동 선택 규칙에 쓴다.
+- **세션**: 그룹마다 pty 하나. `sessions` Map(키 = 그룹 이름, "그룹 없음" = `HOME_KEY` '')과 지금 그룹 `activeGroup`.
+    - `startSession(group)`이 `@lydell/node-pty`로 `powershell.exe -NoLogo`를 띄운다. 같은 키의 이전 pty만 끈다 (리셋). `killSession(key)`, `killAllSessions()`(폴더 바꾸기·종료).
+    - `select`는 선택만 바꾸고 `{changed, alive}`를 돌려준다. renderer가 alive가 아니면 `session-start`로 연다.
+    - `pty-write`/`pty-resize`는 키를 받고, `pty-data`/`pty-exit`는 `{key, ...}`를 보낸다. 세션 객체의 `key`는 "그룹 없음" 자동 선택 때 새 그룹 이름으로 바뀐다 (`auto-selected`의 `from`).
+    - 폴더가 사라진 그룹의 pty는 `onGroupsChanged`가 끈다. `state.live`는 터미널이 살아 있는 키 목록 (사이드바 점 표시).
+    - `createdGroup`은 "그룹 없음" 자동 선택 규칙에 쓴다.
     - 시작 안내 문구는 `sessionBanner()`를 `powershell -NoExit -Command "Write-Host ..."`로 출력한다.
       xterm에 미리 쓰면 ConPTY가 시작하면서 화면을 지워 사라진다 (0.9.0까지의 버그, 2.5초 뒤 사라지는 것을 버퍼로 확인함).
     - README 그룹 전용 안내는 터미널 출력이 아니라 터미널 아래 고정 막대(`#readmeBar`)다. `state.readmeGroup`과 지금 그룹이 같을 때만 보인다.
@@ -131,12 +135,15 @@ context-pin/
 - **창**: `frame:false`, `skipTaskbar:true`. 기본 위치는 작업 영역 오른쪽 위다 (`rightEdgeBounds`).
     - 위치 잠금: `setMovable`/`setResizable`
     - 줄이기: 높이 `STRIP_H`(40px) 가로 막대. 왼쪽 위 기준. `expandedBounds`에 펼칠 크기를 저장하고, 막대를 옮기면 x,y를 따라 옮긴다.
-    - 키우기: `win.maximize()`. 최대화 중에는 `remember`가 bounds를 저장하지 않는다. 최대화 상태에서 줄이면 먼저 unmaximize.
+    - 키우기 버튼은 0.11.0에서 뺐다. 창 가장자리를 끌어 크기를 바꾸면 된다. (최대화 관련 방어 코드 `remember`/`setCollapsed`는 남아 있다)
     - `webPreferences.plugins: true`: PDF 미리보기에 Chromium 내장 PDF 뷰어를 쓴다.
-    - 통과 모드: `setIgnoreMouseEvents(true)`와 투명도 0.3. 전역 단축키 Ctrl+Alt+Space로 켜고 끈다.
-- **트레이**: 앞으로 가져오기, 통과 모드, 줄이기, 위치 잠금, 종료. 창의 close 이벤트는 막아두었다. 종료는 오른쪽 위 ×, 트레이, 설정 화면에서 한다 (모두 `quitting=true` 후 `app.quit`).
+    - 통과 모드(Ctrl+Alt+Space, 클릭 통과)는 0.11.0에서 뺐다 (사용자 요청). `globalShortcut`도 더 이상 쓰지 않는다.
+- **트레이**: 앞으로 가져오기, 줄이기, 위치 잠금, 종료. 창의 close 이벤트는 막아두었다. 종료는 오른쪽 위 ×와 트레이에서 한다 (모두 `quitting=true` 후 `app.quit`).
 - **자동 실행**: `app.setLoginItemSettings`. 패키지된 앱(`app.isPackaged`)에서만 등록한다.
+- **userData 고정**: `app.setPath('userData', %APPDATA%\context-pin)`. package.json에 `productName`이 있으면 Electron이 `%APPDATA%\ContextPin`을 써서 0.9.0 설정과 갈라진다.
+- **폴더 선택**: 이름이 `groups`인 폴더를 고르면 그 위 폴더를 rootDir로 쓴다.
 - **`CONTEXTPIN_USER_DATA`** 환경변수: userData(설정 폴더)를 바꾼다. 테스트할 때 실제 설정을 건드리지 않고, 실행 중인 ContextPin과 단일 인스턴스 잠금이 겹치지 않게 쓴다.
+    - 이 변수가 있으면 자동 실행(`setLoginItemSettings`)을 등록하지 않는다. 항목 이름 `electron.app.ContextPin`이 설치본과 같아서, 테스트 실행이 설치본의 자동 실행 경로를 덮어쓰기 때문이다.
 
 ### IPC (preload.js의 `window.cp`)
 
@@ -144,15 +151,17 @@ context-pin/
     - 상태·폴더: `state`, `choose-root`, `restore`
     - 세션: `select`, `session-start`
     - 그룹·파일: `group-create`, `group-delete`, `read`, `write`, `open-file`, `open-folder`
-    - 설정·창: `set-theme`, `set-locked`, `set-opacity`, `set-settings`, `set-collapsed`, `set-passthrough`, `snap-right`, `quit`, `win-maximize`, `win-close`
+    - 설정·창: `set-theme`, `set-locked`, `set-opacity`, `set-settings`, `set-collapsed`, `snap-right`, `win-close`
 - **renderer → main (send)**: `pty-write`, `pty-resize`
-- **main → renderer**: `pty-data`, `pty-exit`, `groups-changed`, `auto-selected`, `locked`, `collapsed`, `passthrough`, `maximized`
+- **main → renderer**: `pty-data`, `pty-exit`, `groups-changed`, `auto-selected`, `locked`, `collapsed`
 
 모든 `handle`은 `{ok, data|error}` 형태로 응답한다. preload의 `call()`이 오류를 throw로 바꾼다.
 
 ### renderer.js
 
-- xterm.js 6과 addon-fit을 쓴다. 터미널은 하나이고, 세션을 바꿀 때 `term.reset()`을 한다.
+- xterm.js 6과 addon-fit을 쓴다. 그룹마다 xterm 하나(`terms` Map, `getTerm`/`showTerm`/`disposeTerm`). `#term` 안에 `.term-pane`을 겹쳐 두고 지금 그룹 것만 `visibility: visible`.
+    - `display:none`이 아니라 visibility로 숨긴다. 숨긴 동안에도 크기가 유지돼 돌아왔을 때 fit이 어긋나지 않게.
+    - 리셋(`newSession`)은 지금 그룹 xterm만 `reset()` 후 `session-start`. 테마·글자 크기는 모든 xterm에 적용한다.
 - 키 처리: Ctrl+C는 선택한 글자가 있으면 복사하고, 없으면 터미널로 보낸다. Ctrl+V는 `term.paste`.
 - 테마: `THEMES` 배열에 8색(빨주노초파남보검)이 있다. `applyTheme`이 `body[data-theme]`과 xterm 색을 함께 바꾼다.
     - CSS 색은 `style.css`의 변수(`--accent`, `--bg`, `--side` 등)로 정한다. black만 어두운 테마다.
@@ -195,7 +204,7 @@ npm run dist      # 설치용 + 포터블 exe 둘 다
 asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 함께 바꿔야 한다.
 
 설치 파일(`package.json`의 `build.nsis`)이 하는 일:
-- 원클릭. 관리자 권한 없이 `%LOCALAPPDATA%\Programs\ContextPin`에 설치한다.
+- 원클릭. 관리자 권한 없이 `%LOCALAPPDATA%\Programs\context-pin`에 설치한다. 폴더 이름은 productName이 아니라 package.json의 `name`에서 온다.
 - 실행 중인 앱을 끄고, 같은 appId(`com.contextpin.app`)로 설치된 이전 버전이 있으면 덮어쓴다.
 - 바탕화면과 시작 메뉴에 바로가기를 만들고, 설치가 끝나면 앱을 바로 실행한다.
 - 지울 때는 그룹 폴더와 `%APPDATA%` 설정을 남긴다 (`deleteAppDataOnUninstall: false`).
@@ -213,7 +222,7 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
 
 - **실제 설정과 분리해서 띄운다.** `CONTEXTPIN_USER_DATA=<임시 폴더>`를 주고 실행한다.
     - 같은 userData로 띄우면 이미 실행 중인 ContextPin의 단일 인스턴스 잠금에 걸려 바로 꺼진다.
-    - 그 폴더에 `config.json`을 미리 써 둔다 (`rootDir`, `lastGroup`, `defaultsVersion: 4`). **BOM 없는 UTF-8**로 써야 한다.
+    - 그 폴더에 `config.json`을 미리 써 둔다 (`rootDir`, `lastGroup`, `defaultsVersion: 5`). **BOM 없는 UTF-8**로 써야 한다.
       PowerShell 5.1의 `Set-Content -Encoding utf8`은 BOM을 붙여서 JSON 파싱이 실패하고 기본값으로 덮어쓴다.
 - **화면 확인용 드라이버**: 임시 폴더에 아래처럼 쓰고 `node_modules/.bin/electron <드라이버.js>`로 실행한다.
     - 드라이버가 env를 정하고 `src/main.js`를 require한다.
@@ -222,7 +231,7 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
     - `capturePage()`로 PNG를 저장하고, 끝나면 `app.exit(0)`.
 - **패키징 확인**: `npm run dist:dir` 뒤 `dist/win-unpacked/ContextPin.exe`를 같은 env로 실행한다.
     - 끌 때는 실행 전 PID 목록과 비교해서 새로 생긴 ContextPin 프로세스만 끈다. 사용자가 쓰는 인스턴스를 죽이지 않게.
-- 바탕화면 고정, Win+D, 통과 모드 클릭 통과, 전역 단축키, 설치 과정은 자동으로 확인하기 어렵다. 직접 써 보고 확인한다.
+- 바탕화면 고정, Win+D, 설치 과정은 자동으로 확인하기 어렵다. 직접 써 보고 확인한다.
 
 ## 알려진 한계 / 남은 확인 사항
 
@@ -234,13 +243,12 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
     - 전역 `~/.claude/CLAUDE.md` 등은 CLI가 평소처럼 읽는다.
 - "그룹 없음"에서 대화로 그룹을 만드는 것은 안내 파일이 없어서 AI가 경로를 모른다.
     - 사용자가 `groups\<이름>\`라고 직접 말해야 한다. 보통은 "+ 새 그룹" 버튼을 쓴다.
-- Ctrl+Alt+Space가 다른 프로그램과 겹치면 통과 모드 단축키가 동작하지 않는다. 그때는 트레이로 해제한다.
 - 투명도는 창 전체에 적용되어 글자도 함께 흐려진다.
 
 ## 작업 규칙
 
 - UI 문구, 주석, 문서는 한국어로 쓴다.
-- 디자인 원칙: 단순하게 한다. 기본은 검은색 테마, 투명도 75%다.
+- 디자인 원칙: 단순하게 한다. 기본은 검은색 테마, 투명도 90%다.
 - 동작 규칙(위 표)을 바꾸기 전에는 사용자에게 먼저 확인한다. 하나하나 합의해서 정한 사양이다.
 - 앱이 사용자 폴더에 안내 파일이나 설정 파일을 새로 만드는 기능은 추가하지 않는다. (README 그룹은 사용자가 요청한 예외)
 - 작업하면서 기억해야 할 것은 Claude 메모리에 적지 않는다. 이 파일이나 `docs/` 아래의 알맞은 md 파일에 적는다.
