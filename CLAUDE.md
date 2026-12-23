@@ -37,6 +37,67 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 | 오른쪽 위 × (닫기) | 앱 종료 (트레이의 종료와 같다). 0.11.0부터 키우기(□) 버튼과 설정의 "ContextPin 종료" 버튼은 없다 (사용자 요청) |
 | 파일 클릭 | 종류별로 모달에서 연다 (아래 renderer.js 참고) |
 
+## 빠르게 작업하기
+
+처음 작업을 받으면 이 절부터 본다. 파일 전체를 읽지 말고 아래 지도로 필요한 절만 읽는다.
+
+### 파일 지도 (절 이름은 소스의 `// ---------- 이름 ----------` 주석)
+
+| 파일 (줄 수) | 절 → 안에 있는 것 |
+|---|---|
+| `src/main.js` (~870) | 상단 상수(`TEXT_EXT`, `HOME_KEY`, `sessions`) · **config**(`defaults`, `DEFAULTS_VERSION`, `loadConfig`) · **folders**(`groupDir`, `contextPath`, `flattenContextDirs`) · **README 그룹**(`readmeText`: 사용자에게 보이는 긴 설명 문서, `pointerText`, `seedReadme`, `cleanAllLegacy`) · 파일 트리(`textLike`, `readTree`, `listGroups`, `onGroupsChanged`, `watchRoot`) · **terminal session**(`startSession`, `killSession`, `sessionBanner`) · **바탕화면에 박아두기**(koffi) · **줄이기** · **window**(`createWindow`, `createTray`) · **IPC**(`handle(...)` 전부, `state` 응답 모양) · **app**(userData 고정, 단일 인스턴스, `whenReady`) |
+| `src/renderer.js` (~670) | 테마(`THEMES`, `applyTheme`) · utils(`toast`, `safe`, `groupByName`) · 파일 종류(`fileKind`) · **터미널: 그룹마다 하나**(`terms`, `getTerm`, `showTerm`, `newSession`, `openGroupTerm`) · **state & sidebar**(`refresh`, `render`, `renderTree`, `select`, `deleteGroup`, `onAutoSelected`) · sidebar actions(`chooseRoot`, 새 그룹 창) · 줄이기·창 버튼 · **파일 보기**(`openFile`, `renderPreview`, `saveFile`) · `mdToHtml` · `csvToHtml` · settings · start |
+| `src/index.html` (~130) | 사이드바(`brand`, `groupList`, `newGroupBtn`) · 헤더(`resetBtn`, `folderBtn`, `.winctl`의 `minBtn`/`closeBtn`) · `#term` · `#readmeBar` · 모달들(`fileModal`, `newGroupModal`, `settingsModal`) · 줄인 막대(`#strip`) |
+| `src/style.css` (~190) | 테마 변수(`body[data-theme=…]`) · 사이드바 · `.term`/`.term-pane` · 모달 · `.file-view`/`.md` · `.strip` · `.readme-bar` |
+| `src/preload.js` (~40) | `window.cp` API 목록. IPC 채널과 1:1 |
+
+### 무엇을 바꿀 때 어디를 고치나
+
+- **버튼·기능 추가/제거**: `index.html`(요소) → `renderer.js`(이벤트, `render`) → `style.css` → (main이 필요하면) `preload.js` API + `main.js` `handle` + `state` 응답 필드 → 트레이 메뉴(`createTray`)에도 있는지 확인.
+  - 지울 때는 `grep -n "<id>\|<함수명>" src/*`로 남은 참조를 찾는다. 이벤트 등록 하나만 남아도 renderer가 시작하다 멈춘다 (`$('x')`가 null).
+- **사용자에게 보이는 설명**은 세 곳이 같아야 한다: `main.js`의 `readmeText()`(README 그룹 문서), `README.md`, 이 파일의 규칙 표. 그 밖에 renderer의 `toast`·`subtitle` 문구, `index.html`의 `title` 속성.
+  - `readmeText()`는 이미 만들어진 README 그룹에는 다시 쓰지 않는다 (`config.readmeSeeded`). 기존 사용자에게 반영하려면 따로 처리해야 한다.
+- **기본값 변경**: `defaults` + `DEFAULTS_VERSION`을 올리고 `loadConfig`에 `if (v < N)` 이전 코드 추가 → 이 파일의 config 목록.
+- **IPC 추가/삭제**: `main.js` `handle`/`ipcMain.on` · `preload.js` · `renderer.js` 호출부 · 이 파일의 IPC 목록.
+- **그룹·세션 동작**: `main.js` `select`/`session-start`/`onGroupsChanged`/`group-delete`와 `renderer.js` `select`/`openGroupTerm`/`deleteGroup`/`onAutoSelected`가 짝이다. 규칙 표를 먼저 사용자와 맞춘다.
+- **버전**: `package.json`, `README.md`의 설치 파일 이름, 이 파일 맨 위.
+
+### 작업 순서
+
+1. 이 파일과 필요한 절만 읽는다.
+2. 고친다. 여러 곳을 같은 식으로 바꿀 때는 Python 스크립트로 `assert s.count(old) == 1` 후 바꾸면 빠르고 안전하다.
+3. `node --check src/main.js src/renderer.js src/preload.js`
+4. `./node_modules/.bin/electron tools/ui-test.js tools/scenarios/smoke.js`. 기능별 시나리오는 `tools/scenarios/`에 새로 만든다 (아래 테스트 방법).
+5. 스크린샷을 눈으로 확인한다 (`%TEMP%\contextpin-ui-test\shots`).
+6. `npm run dist` (약 2~3분, 디스크 여유 2GB 이상 필요). 결과는 `dist/`.
+7. 이 파일, `README.md`, `readmeText()`, 작업일지(`docs/diff/<날짜>.md`)를 고친다.
+8. 설치는 사용자에게 먼저 묻는다 (아래 설치 주의).
+
+### 설치할 때 주의 (실제로 겪은 것)
+
+- 설치하면 실행 중인 ContextPin과 그 안의 터미널·AI 세션이 모두 꺼진다. 반드시 먼저 묻는다.
+- 사용자는 README 그룹으로 **설치본 소스를 직접 커스텀**한다. 설치는 그걸 덮어쓴다. 설치 전에 비교한다:
+  `diff -r "$LOCALAPPDATA/Programs/context-pin/resources/app/src.original" "$LOCALAPPDATA/Programs/context-pin/resources/app/src"`
+  - 다른 곳이 있으면 저장소 `src/`에 넣을지 사용자에게 묻는다. 커스텀 기록은 `<rootDir>\groups\README\커스텀-기록.md`에 있다.
+- 사용자의 rootDir은 `%APPDATA%\context-pin\config.json`의 `rootDir`에서 본다. 그 폴더의 그룹을 지우거나 옮기기 전에 백업한다.
+- 프로세스는 내가 띄운 것만 PID로 끈다. 이름으로 한꺼번에 끄지 않는다 (사용자 인스턴스를 껐던 적이 있다).
+- 옛 0.9.0이 관리자 권한으로 떠 있으면 일반 권한으로는 못 끈다. 사용자에게 알리고 UAC로 그 PID만 끈다.
+
+### 시간을 잡아먹었던 함정
+
+| 증상 | 원인 / 해결 |
+|---|---|
+| 터미널 시작 안내가 2초 뒤 사라짐 | ConPTY가 시작하며 화면을 지움. 안내는 PowerShell `Write-Host`로 출력 (`sessionBanner`) |
+| 테스트에서 입력한 글자가 안 보임 | PowerShell이 뜨기 전(3~5초)에 입력함. 충분히 기다린다 |
+| 테스트 설정이 무시되고 기본값이 됨 | config.json에 BOM. `[IO.File]::WriteAllText` 또는 Node로 쓴다 |
+| 테스트 앱이 바로 꺼짐 | 실제 앱의 단일 인스턴스 잠금. `CONTEXTPIN_USER_DATA`로 분리 |
+| 접기/펼치기 반복하면 창이 커짐 | 125% DPI에서 frameless `setBounds`가 2/1px씩 어긋남. `setBoundsExact` |
+| 설정이 이어지지 않음 / 두 버전이 동시에 뜸 | `productName` 때문에 userData가 `%APPDATA%\ContextPin`으로 바뀜. main.js 끝에서 `context-pin`으로 고정 |
+| 피드백 한글이 `?`로 감 | PS 5.1 `Invoke-RestMethod -Body '<문자열>'`. UTF-8 바이트로 보낸다 |
+| 설치 경로 문서가 틀림 | 설치 폴더 이름은 productName이 아니라 `name`(context-pin) |
+| 자동 실행 경로가 테스트 빌드로 바뀜 | 테스트 실행이 `setLoginItemSettings` 호출. `CONTEXTPIN_USER_DATA`가 있으면 등록 안 함 |
+| `npm run dist`가 ENOSPC | 디스크 부족. `dist/`를 지우고 다시 |
+
 ## 폴더 구조
 
 ### 소스
@@ -49,6 +110,7 @@ context-pin/
 ├─ build-icon.png          ← 설치 파일·exe 아이콘 (256×256, electron-builder가 ico로 변환)
 ├─ ContextPin-Setup-0.9.0.exe ← 소스 복구에 쓴 옛 설치 파일 (git 제외, 보관용)
 ├─ docs/diff/              ← 작업일지 (YYYY-MM-DD.md)
+├─ tools/ui-test.js        ← 화면 확인용 드라이버 (테스트 방법 참고), tools/scenarios/ 에 시나리오
 ├─ dist/                   ← 빌드 결과 (git 제외)
 └─ src/
    ├─ main.js              ← 메인 프로세스: 창, 바탕화면 고정, 트레이, pty, 그룹/파일, IPC
@@ -224,11 +286,12 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
     - 같은 userData로 띄우면 이미 실행 중인 ContextPin의 단일 인스턴스 잠금에 걸려 바로 꺼진다.
     - 그 폴더에 `config.json`을 미리 써 둔다 (`rootDir`, `lastGroup`, `defaultsVersion: 5`). **BOM 없는 UTF-8**로 써야 한다.
       PowerShell 5.1의 `Set-Content -Encoding utf8`은 BOM을 붙여서 JSON 파싱이 실패하고 기본값으로 덮어쓴다.
-- **화면 확인용 드라이버**: 임시 폴더에 아래처럼 쓰고 `node_modules/.bin/electron <드라이버.js>`로 실행한다.
-    - 드라이버가 env를 정하고 `src/main.js`를 require한다.
-    - 몇 초 기다린 뒤 `BrowserWindow.getAllWindows()[0]`에 `webContents.executeJavaScript`로 UI를 조작한다.
-      renderer의 최상위 함수(`openFile`, `groupByName`, `state` 등)를 그대로 부를 수 있다.
-    - `capturePage()`로 PNG를 저장하고, 끝나면 `app.exit(0)`.
+- **화면 확인용 드라이버**: `tools/ui-test.js` (빌드에 들어가지 않음).
+    - `./node_modules/.bin/electron tools/ui-test.js <시나리오.js> [작업 폴더]`
+    - 작업 폴더(기본 `%TEMP%\contextpin-ui-test`)를 비우고 위 설정 분리와 BOM 없는 config.json을 알아서 만든다.
+    - 시나리오는 `module.exports = { groups, config, run(t) }`. 예: `tools/scenarios/smoke.js`.
+    - `t.js(code)`로 renderer의 최상위 함수(`select`, `openFile`, `groupByName`, `state`, `terms` 등)를 그대로 부른다. `t.shot`, `t.buf(key)`, `t.type(key, text)`, `t.log`도 있다 (자세한 건 파일 머리 주석).
+    - 결과는 `result.json`, 스크린샷은 `shots/`.
 - **패키징 확인**: `npm run dist:dir` 뒤 `dist/win-unpacked/ContextPin.exe`를 같은 env로 실행한다.
     - 끌 때는 실행 전 PID 목록과 비교해서 새로 생긴 ContextPin 프로세스만 끈다. 사용자가 쓰는 인스턴스를 죽이지 않게.
 - 바탕화면 고정, Win+D, 설치 과정은 자동으로 확인하기 어렵다. 직접 써 보고 확인한다.
