@@ -39,11 +39,10 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 context-pin/
 ├─ CLAUDE.md               ← 이 파일
 ├─ README.md               ← 사용자용 설명서
-├─ package.json            ← 의존성 버전 고정, electron-builder 설정
-├─ build-icon.png / .ico   ← 설치 파일·exe 아이콘
-├─ installer/
-│  ├─ installer.nsi        ← NSIS 원클릭 설치 스크립트
-│  └─ seticon.mjs          ← exe에 아이콘·버전 정보를 넣는 스크립트 (resedit)
+├─ package.json            ← 의존성 버전 고정, electron-builder 설정 (설치·포터블 둘 다)
+├─ build-icon.png          ← 설치 파일·exe 아이콘 (256×256, electron-builder가 ico로 변환)
+├─ ContextPin-Setup-0.9.0.exe ← 소스 복구에 쓴 옛 설치 파일 (git 제외, 보관용)
+├─ dist/                   ← 빌드 결과 (git 제외)
 └─ src/
    ├─ main.js              ← 메인 프로세스: 창, 바탕화면 고정, 트레이, pty, 그룹/파일, IPC
    ├─ preload.js           ← contextBridge로 window.cp API 노출
@@ -121,40 +120,41 @@ context-pin/
 
 | 패키지 | 용도 | 비고 |
 |---|---|---|
-| electron ^45 | 앱 | devDependency |
+| electron 45.8.2 | 앱 | devDependency |
 | @lydell/node-pty 1.2.0-beta.19 | 터미널 프로세스 | 미리 빌드된 바이너리. 컴파일 필요 없음 |
 | @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0 | 터미널 화면 | `index.html`에서 `../node_modules/...`로 불러옴 |
 | koffi 3.5.1 | Win32 API 호출 | 바탕화면 고정 |
 | electron-builder ^26 | 패키징 | devDependency |
 
-## 빌드 (설치 파일 만들기)
+## 빌드 (Windows)
 
-Windows에서 빌드한다면 `npm install` → `npm run dist`면 된다. 단, 설치 파일 형식이 `installer.nsi`와 달라진다.
+```
+npm install       # 최초 1회. Windows용 네이티브 바이너리(node-pty, koffi)가 자동으로 설치된다
+npm start         # 개발 실행
+npm run dist      # 설치용 + 포터블 exe 둘 다
+```
 
-Linux(wine 없음)에서 빌드할 때는 이 순서로 한다. 지금까지는 이 방식으로 만들었다.
+| 명령 | 결과 |
+|---|---|
+| `npm run dist:setup` | `dist/ContextPin-Setup-<버전>.exe` (설치용) |
+| `npm run dist:portable` | `dist/ContextPin-<버전>-Portable.exe` (설치 없이 실행) |
+| `npm run dist:dir` | `dist/win-unpacked/` (압축 안 한 앱 폴더, 빠른 확인용) |
 
-1. **Windows용 네이티브 바이너리를 직접 넣는다.** npm은 현재 OS용 바이너리만 설치하기 때문이다.
-   ```bash
-   npm pack @lydell/node-pty-win32-x64@1.2.0-beta.19   # 풀어서 node_modules/@lydell/node-pty-win32-x64 에
-   npm pack @koromix/koffi-win32-x64@3.5.1             # 풀어서 node_modules/@koromix/koffi-win32-x64 에
-   ```
-2. **앱 폴더 만들기**: `npx electron-builder --win dir --x64` → `dist/win-unpacked/`
-3. **exe 아이콘과 버전 넣기**: `node installer/seticon.mjs dist/win-unpacked/ContextPin.exe build-icon.ico`
-    - resedit, pe-library가 필요하다.
-    - 버전 숫자는 스크립트 안의 `setFileVersion`을 고친다.
-4. **설치 파일 만들기**: `cd installer && makensis installer.nsi` → `dist/ContextPin-Setup-<버전>.exe`
+아이콘·버전 정보는 electron-builder가 exe에 직접 넣는다. 네이티브 모듈은 `app.asar.unpacked`로 자동으로 빠진다.
 
-설치 파일(`installer.nsi`)이 하는 일:
-- 관리자 권한 없이 `%LOCALAPPDATA%\Programs\ContextPin`에 설치한다.
-- 실행 중인 앱을 끄고, 이전 설치가 있으면 조용히 지운 뒤 새로 설치한다.
+설치 파일(`package.json`의 `build.nsis`)이 하는 일:
+- 원클릭. 관리자 권한 없이 `%LOCALAPPDATA%\Programs\ContextPin`에 설치한다.
+- 실행 중인 앱을 끄고, 같은 appId(`com.contextpin.app`)로 설치된 이전 버전이 있으면 덮어쓴다.
 - 바탕화면과 시작 메뉴에 바로가기를 만들고, 설치가 끝나면 앱을 바로 실행한다.
-- 지울 때는 그룹 폴더와 `%APPDATA%` 설정을 남긴다.
+- 지울 때는 그룹 폴더와 `%APPDATA%` 설정을 남긴다 (`deleteAppDataOnUninstall: false`).
+
+참고: 0.9.0까지는 Linux에서 `installer/installer.nsi`(직접 쓴 NSIS 스크립트)와 `seticon.mjs`로 만들었다.
+그 원본 소스는 남아 있지 않아서, 옛 설치 파일 안의 `app.asar`에서 `src/`를 복구하고 electron-builder 방식으로 바꿨다.
+옛 설치 파일로 설치한 것은 appId가 달라 자동으로 지워지지 않을 수 있다. 그럴 때는 수동으로 제거한다.
 
 ### 버전 올릴 때 고칠 곳
 
-- `package.json`의 `version`
-- `installer/installer.nsi`의 `!define VERSION`
-- `installer/seticon.mjs`의 `setFileVersion` / `setProductVersion`
+- `package.json`의 `version` (exe 버전 정보와 출력 파일 이름이 여기서 정해진다)
 - `README.md`의 설치 파일 이름
 
 ## 테스트 방법 (Linux 개발 환경)

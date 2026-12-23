@@ -1,22 +1,37 @@
-# ContextPin 배포 구성
+# ContextPin
 
-| 폴더/파일 | 용도 |
+바탕화면에 박아두는 Windows 11용 위젯 앱입니다.
+왼쪽에는 **컨텍스트 그룹** 목록이, 오른쪽에는 **터미널**이 있습니다.
+그룹을 고르면 그 그룹 폴더에서 터미널이 열리고, 거기서 `claude`, `agy`, `opencode`, `codex` 같은 AI CLI를 직접 실행하면 됩니다.
+
+## 설치
+
+두 가지 중 하나를 고르세요.
+
+| 파일 | 설명 |
 |---|---|
-| `app/` | 압축 해제된 앱. `app/ContextPin.exe`를 바로 실행 (설치 불필요) |
-| `dist/ContextPin-0.9.0-Portable.exe` | **작업용**: 단일 실행 파일, 설치 없이 실행 |
-| `dist/ContextPin-Setup-0.9.0.exe` | **설치용**: 설치 경로 선택, 바탕화면/시작메뉴 바로가기, 제거 프로그램 등록 |
-| `packaging/` | 위 두 exe를 만드는 electron-builder 설정 |
-| `ContextPin-Setup-0.9.0.exe` | 원본 설치 파일 (보관용) |
+| `ContextPin-Setup-0.9.0.exe` | **설치용.** 관리자 권한 없이 `%LOCALAPPDATA%\Programs\ContextPin`에 설치하고 바탕화면·시작 메뉴에 바로가기를 만듭니다. 설치가 끝나면 바로 실행됩니다. |
+| `ContextPin-0.9.0-Portable.exe` | **설치 없이 실행.** 아무 폴더에 두고 더블클릭하면 됩니다. |
 
-## 다시 빌드하기
+처음 실행할 때 SmartScreen 경고가 뜨면 "추가 정보 → 실행"을 누르세요. 코드 서명이 없어서 뜨는 경고입니다.
 
-```
-cd packaging
-npm install          # 최초 1회
-npm run build:portable   # 포터블만
-npm run build:setup      # 설치 파일만
-npm run build:all        # 둘 다
-```
+## 사용법
 
-`app/` 폴더 내용(특히 `app/resources/app.asar`)을 교체한 뒤 빌드하면 새 버전이 나옵니다.
-버전을 올리려면 `packaging/package.json`의 `version`을 바꾸세요.
+1. 처음 실행하면 작업 폴더(rootDir)를 고릅니다. 그룹은 `<rootDir>\groups\<그룹 이름>\context\`에 저장됩니다.
+2. **+ 새 그룹**으로 그룹을 만들고, 그룹을 클릭하면 그 `context` 폴더에서 새 터미널이 열립니다.
+3. 터미널에서 원하는 AI CLI를 실행합니다. 앱은 AI를 대신 실행하지 않습니다.
+4. 그룹 폴더에 넣은 파일(md, json, 이미지 등)은 사이드바에서 보고 편집할 수 있습니다.
+
+| 조작 | 동작 |
+|---|---|
+| ↻ | 같은 그룹에서 터미널만 새로 엽니다 |
+| 🗑 / 우클릭 → 삭제 | 그룹을 휴지통으로 보냅니다 |
+| Ctrl+Alt+Space | 통과 모드 켜기/끄기 (클릭이 창 뒤로 넘어감) |
+| 트레이 아이콘 | 앞으로 가져오기, 통과 모드, 접기, 위치 잠금, 종료 |
+
+창의 닫기는 막혀 있습니다. 종료는 트레이나 설정 화면에서 하세요.
+
+## 제거
+
+Windows 설정 → 앱 → ContextPin → 제거.
+그룹 폴더와 설정(`%APPDATA%\context-pin\config.json`)은 지워지지 않습니다.

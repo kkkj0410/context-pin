@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>ContextPin</title>
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="black">
+  <aside>
+    <div class="brand">
+      <span class="logo">ContextPin</span>
+      <span id="lockMark" class="lock hidden" title="위치 잠금 중">🔒</span>
+      <span class="spacer"></span>
+      <button id="passBtn" class="ghost icon" title="통과 모드: 클릭이 뒤의 바탕화면으로 지나감 (Ctrl+Alt+Space로 돌아오기)">◐</button>
+      <button id="collapseBtn" class="ghost icon" title="접기">⇥</button>
+      <button id="settingsBtn" class="ghost icon" title="설정">⚙</button>
+    </div>
+    <button id="rootBtn" class="root" title="그룹들이 저장되는 폴더">폴더 선택…</button>
+
+    <nav>
+      <div class="section">컨텍스트 그룹</div>
+      <div id="noneItem" class="item none-item" title="그룹 없이 시작 · 대화로 새 그룹을 만들 수 있어요">
+        <span class="dot"></span><span class="label">그룹 없음</span>
+      </div>
+      <div id="groupList"></div>
+    </nav>
+
+    <form id="newGroup" class="new-group">
+      <input id="newGroupName" placeholder="+ 새 그룹" autocomplete="off">
+    </form>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <div id="title" class="title"></div>
+        <div id="subtitle" class="subtitle"></div>
+      </div>
+      <span class="spacer"></span>
+      <button id="resetBtn" class="ghost" title="터미널을 끄고 이 그룹으로 새 세션 시작">↻ 리셋</button>
+      <button id="folderBtn" class="ghost" title="탐색기에서 열기">폴더 열기</button>
+    </header>
+
+    <div class="term-wrap">
+      <div id="term" class="term"></div>
+      <div id="exited" class="exited hidden">
+        <div>터미널이 종료되었습니다.</div>
+        <button id="reopenBtn">새 세션 시작</button>
+      </div>
+    </div>
+
+    <div id="empty" class="empty hidden">
+      <div class="empty-title">ContextPin</div>
+      <p>컨텍스트 그룹을 저장할 폴더를 먼저 고르세요.</p>
+      <button id="emptyRootBtn" class="primary">폴더 선택</button>
+    </div>
+  </main>
+
+  <div id="fileModal" class="modal hidden">
+    <div class="sheet wide">
+      <div class="sheet-head">
+        <div>
+          <div id="fileTitle" class="title"></div>
+          <div id="fileSub" class="subtitle"></div>
+        </div>
+        <span class="spacer"></span>
+        <span id="fileState" class="subtitle"></span>
+        <button id="fileClose" class="ghost">닫기</button>
+      </div>
+      <textarea id="fileEditor" spellcheck="false"></textarea>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal hidden">
+    <div class="sheet">
+      <div class="sheet-head"><div class="title">설정</div></div>
+      <label>색깔</label>
+      <div id="swatches" class="swatches"></div>
+      <div class="gap"></div>
+      <div class="row"><label class="check"><input type="checkbox" id="locked"> 위치 잠금 <span class="muted">(맨 위 바를 잡고 옮길 수 없게)</span></label><span class="spacer"></span><button id="snapBtn" class="ghost">오른쪽 끝에 붙이기</button></div>
+      <label>터미널 글자 크기</label>
+      <input id="fontSize" type="number" min="9" max="24">
+      <label class="check"><input type="checkbox" id="autoStart"> Windows를 켤 때 자동으로 실행</label>
+      <label>창 투명도</label>
+      <input id="opacity" type="range" min="0.3" max="1" step="0.05">
+      <p class="muted small">claude 화면 색이 테마와 안 맞으면 claude 안에서 <code>/theme</code>를 입력해 밝은(Light) 또는 어두운(Dark) 테마를 고르세요.</p>
+      <div class="row end"><button id="quitBtn" class="ghost danger">ContextPin 종료</button><span class="spacer"></span><button id="settingsClose" class="primary">닫기</button></div>
+    </div>
+  </div>
+
+  <!-- 접힌 상태 -->
+  <div id="strip" class="strip hidden">
+    <button id="expandBtn" class="ghost icon" title="펼치기">⇤</button>
+    <button id="stripPassBtn" class="ghost icon" title="통과 모드 (Ctrl+Alt+Space)">◐</button>
+    <div id="stripGroup" class="strip-group"></div>
+  </div>
+
+  <!-- 통과 모드 안내 -->
+  <div id="passBanner" class="pass-banner hidden">통과 모드 · 클릭이 뒤로 지나가요 · <b>Ctrl+Alt+Space</b>로 돌아오기</div>
+
+  <div id="toast" class="toast"></div>
+  <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
