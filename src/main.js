@@ -46,6 +46,8 @@ const defaults = {
   expandedBounds: null,
   fontSize: 13,
   autoStart: true,     // Windows 시작 시 자동 실행
+  startupCommand: '',  // 새 터미널이 뜰 때 자동으로 입력할 명령 (예: claude). 비어 있으면 아무것도 안 한다
+  startupEnabled: true, // 기본 입력 사용 여부 (무효화해도 startupCommand는 남겨 둔다)
   readmeSeeded: [],    // README 그룹을 이미 만들어 준 rootDir 목록 (지워도 다시 만들지 않음)
   flattenedRoots: []   // 옛 groups/<이름>/context/ 구조를 groups/<이름>/ 으로 옮긴 rootDir 목록
 };
@@ -286,7 +288,7 @@ ContextPin 소스 코드: ${SOURCE_URL}
 | 오른쪽 위 × | ContextPin 종료 |
 | ↻ 리셋 | 같은 그룹에서 터미널만 새로 엽니다 |
 | 그룹의 휴지통 아이콘 / 우클릭 | 그룹을 휴지통으로 보냅니다 |
-| ⚙ | 색깔, 글자 크기, 투명도, 자동 실행 |
+| ⚙ | 색깔, 글자 크기, 투명도, 자동 실행, 새 터미널 기본 입력 (예: \`claude\`를 넣으면 터미널이 새로 뜰 때마다 claude가 바로 켜집니다) |
 
 ## 기능 바꾸기 (커스텀)
 
@@ -489,8 +491,10 @@ function killSession(key) {
 function killAllSessions() {
   for (const k of [...sessions.keys()]) killSession(k);
 }
-function sessionBanner(g) {
-  const lines = [g ? `● 컨텍스트 그룹: ${g} · 새 세션` : '● 컨텍스트 그룹 없음 · 새 세션', '  claude, agy, opencode 등을 입력해 AI를 시작하세요.'];
+const startupCommand = () => config.startupEnabled ? String(config.startupCommand || '').trim() : '';
+function sessionBanner(g, startup) {
+  const lines = [g ? `● 컨텍스트 그룹: ${g} · 새 세션` : '● 컨텍스트 그룹 없음 · 새 세션',
+    startup ? `  기본 입력: ${startup}` : '  claude, agy, opencode 등을 입력해 AI를 시작하세요.'];
   return [...lines, ''];
 }
 function startSession(group, cols, rows) {
@@ -501,13 +505,19 @@ function startSession(group, cols, rows) {
   const cwd = group ? path.join(groupsDir(), group) : config.rootDir;
   const shellFile = IS_WIN ? 'powershell.exe' : (process.env.SHELL || 'bash');
   // 안내 문구는 PowerShell이 직접 출력한다. 화면(xterm)에 미리 써 두면 ConPTY가 시작하면서 화면을 지워 사라진다.
-  const psArgs = ['-NoLogo', '-NoExit', '-Command', sessionBanner(group).map(l => `Write-Host '${l.replace(/'/g, "''")}' -ForegroundColor DarkGray`).join('; ')];
+  const startup = startupCommand();
+  // PowerShell은 둥근 작은따옴표(‘ ’ ‚ ‛)도 문자열 끝으로 보므로 같이 두 번 써 준다
+  const script = sessionBanner(group, startup).map(l => `Write-Host '${l.replace(/['\u2018-\u201b]/g, '$&$&')}' -ForegroundColor DarkGray`);
+  // 기본 입력은 키 입력으로 보내지 않고 PowerShell이 실행한다. PowerShell이 뜨기 전에 보낸 글자는 사라지기 때문이다.
+  // 환경변수로 넘겨서 따옴표나 문법 오류가 있어도 안내 문구와 프롬프트는 그대로 나온다.
+  if (startup) script.push('$__cp = $env:CONTEXTPIN_STARTUP; Remove-Item Env:CONTEXTPIN_STARTUP; Invoke-Expression $__cp');
+  const psArgs = ['-NoLogo', '-NoExit', '-Command', script.join('; ')];
   const p = pty.spawn(shellFile, IS_WIN ? psArgs : [], {
     name: 'xterm-256color',
     cols: Math.max(20, cols | 0) || 100,
     rows: Math.max(5, rows | 0) || 30,
     cwd,
-    env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
+    env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(startup ? { CONTEXTPIN_STARTUP: startup } : {}) }
   });
   // key는 "그룹 없음" 세션이 새 그룹으로 옮겨질 때 바뀔 수 있어서 객체에 둔다
   const s = { key, pty: p, startedAsHome: group === null, createdGroup: false };
@@ -703,6 +713,8 @@ handle('state', () => ({
   opacity: config.opacity,
   fontSize: config.fontSize,
   autoStart: config.autoStart,
+  startupCommand: config.startupCommand,
+  startupEnabled: config.startupEnabled,
   readmeGroup: README_GROUP
 }));
 
@@ -822,6 +834,8 @@ function applyAutoStart() {
 handle('set-settings', s => {
   if ('autoStart' in s) { config.autoStart = !!s.autoStart; applyAutoStart(); }
   if ('fontSize' in s) config.fontSize = Math.min(24, Math.max(9, Number(s.fontSize) || 13));
+  if ('startupCommand' in s) config.startupCommand = String(s.startupCommand || '').replace(/[\r\n\0]+/g, ' ').trim().slice(0, 500);
+  if ('startupEnabled' in s) config.startupEnabled = !!s.startupEnabled;
   saveConfig();
   return true;
 });

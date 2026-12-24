@@ -99,9 +99,14 @@
       <label>색깔</label>
       <div id="swatches" class="swatches"></div>
       <div class="gap"></div>
-      <div class="row"><label class="check"><input type="checkbox" id="locked"> 위치 잠금 <span class="muted">(맨 위 바를 잡고 옮길 수 없게)</span></label><span class="spacer"></span><button id="snapBtn" class="ghost">오른쪽 끝에 붙이기</button></div>
+      <div class="row"><label class="check" title="맨 위 바를 잡고 옮길 수 없게 합니다"><input type="checkbox" id="locked"> 위치 잠금</label><span class="spacer"></span><button id="snapBtn" class="ghost">오른쪽 끝에 붙이기</button></div>
       <label>터미널 글자 크기</label>
       <input id="fontSize" type="number" min="9" max="24">
+      <label for="startupCommand">새 터미널 기본 입력 (자동으로 입력하고 엔터)</label>
+      <div class="row">
+        <input id="startupCommand" class="grow" type="text" maxlength="500" placeholder="예: claude" spellcheck="false">
+        <button id="startupToggle"></button>
+      </div>
       <label class="check"><input type="checkbox" id="autoStart"> Windows를 켤 때 자동으로 실행</label>
       <label>창 투명도</label>
       <input id="opacity" type="range" min="0.3" max="1" step="0.05">

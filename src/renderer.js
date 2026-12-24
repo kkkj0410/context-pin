@@ -163,7 +163,7 @@ async function newSession() {
   t.term.reset();
   t.exited = false;
   $('exited').classList.add('hidden');
-  // 안내 문구는 main.js(sessionBanner)에서 PowerShell이 출력한다
+  // 안내 문구와 기본 입력은 main.js(startSession)에서 PowerShell이 출력한다
   doFit();
   await safe(() => window.cp.sessionStart(t.term.cols, t.term.rows));
   t.term.focus();
@@ -639,7 +639,27 @@ $('locked').addEventListener('change', e => safe(async () => {
 }));
 $('snapBtn').addEventListener('click', () => safe(() => window.cp.snapRight()));
 
+// 새 터미널 기본 입력. 바꾸는 즉시 저장하고, 다음에 새로 뜨는 터미널부터 적용한다.
+function renderStartup() {
+  const on = state.startupEnabled !== false;
+  $('startupCommand').value = state.startupCommand || '';
+  $('startupCommand').disabled = !on;
+  $('startupToggle').textContent = on ? '무효화' : '다시 사용';
+  $('startupToggle').title = on ? '입력한 내용은 남겨 두고 자동 입력만 끕니다' : '자동 입력을 다시 켭니다';
+}
+$('startupCommand').addEventListener('change', e => safe(async () => {
+  state.startupCommand = e.target.value.trim();
+  await window.cp.setSettings({ startupCommand: state.startupCommand });
+}));
+$('startupToggle').addEventListener('click', () => safe(async () => {
+  state.startupCommand = $('startupCommand').value.trim();
+  state.startupEnabled = state.startupEnabled === false;
+  renderStartup();
+  await window.cp.setSettings({ startupCommand: state.startupCommand, startupEnabled: state.startupEnabled });
+}));
+
 $('settingsBtn').addEventListener('click', () => {
+  renderStartup();
   renderSwatches();
   $('locked').checked = !!state.locked;
   $('fontSize').value = state.fontSize || 13;

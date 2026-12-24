@@ -125,13 +125,17 @@ body[data-theme="black"] .send { color: #1b1c1f; }
 
 /* ---------- 모달 ---------- */
 .modal { position: fixed; inset: 0; background: rgba(31,35,40,.25); display: flex; align-items: center; justify-content: center; z-index: 10; }
-.sheet { background: var(--card); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.18); padding: 18px; width: 400px; max-width: calc(100% - 32px); display: flex; flex-direction: column; gap: 6px; }
+.sheet { background: var(--card); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.18); padding: 18px; width: 400px; max-width: calc(100% - 32px); max-height: calc(100% - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.sheet > * { flex-shrink: 0; }
+.sheet label, .sheet .row button { white-space: nowrap; }
+.sheet .grow { flex: 1; min-width: 0; }
+.sheet input:disabled { opacity: .5; text-decoration: line-through; }
 .sheet.wide { width: 720px; height: 80%; }
 .sheet-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .sheet label { font-size: 12px; color: var(--sub); margin-top: 8px; }
 .sheet label.check { display: flex; gap: 6px; align-items: center; }
 .sheet .row label.check { margin-top: 8px; }
-#fileEditor, .file-view { flex: 1; min-height: 0; resize: none; border: 1px solid var(--line); border-radius: 10px; padding: 12px; outline: none; background: var(--bg); color: var(--text); font: 13px/1.6 "D2Coding", "Cascadia Mono", Consolas, "Malgun Gothic", monospace; }
+#fileEditor, .file-view { flex: 1 1 0; min-height: 0; resize: none; border: 1px solid var(--line); border-radius: 10px; padding: 12px; outline: none; background: var(--bg); color: var(--text); font: 13px/1.6 "D2Coding", "Cascadia Mono", Consolas, "Malgun Gothic", monospace; }
 
 .swatches { display: flex; gap: 8px; margin-top: 2px; }
 .swatch { width: 26px; height: 26px; border-radius: 50%; padding: 0; border: 2px solid transparent; position: relative; }

@@ -5,12 +5,13 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 사용자는 터미널에서 claude, agy, opencode, codex 같은 AI CLI를 직접 실행한다. 앱은 AI를 직접 부르지 않는다.
 그룹을 고르면 그 그룹 폴더(`groups/<이름>/`)에서 터미널이 새로 열리고, AI는 그 폴더 안에서 시작한다.
 
-- 현재 버전: 0.11.1
+- 현재 버전: 0.12.0
 - 사용자 문서: `README.md` (설치·사용법). 이 파일은 개발용 설명이다.
 
 ## 핵심 설계 원칙
 
 1. **앱은 AI를 실행하지 않는다.** 터미널(PowerShell)만 띄운다. CLI 실행과 로그인은 사용자가 직접 한다.
+   예외: 사용자가 설정에 적어 둔 **기본 입력**(0.12.0, 사용자 요청)은 새 터미널에서 자동으로 실행한다. 기본값은 비어 있다. 앱이 CLI의 출력을 읽거나 대화를 대신하지는 않는다.
    이전 버전에서는 앱이 `claude -p`를 대신 실행하는 채팅 UI도 만들었다. 구독 계정 정책상 회색 지대라서 폐기했다.
 2. **AI가 자동으로 읽는 안내 파일을 만들지 않는다.** CLAUDE.md, AGENTS.md, GEMINI.md를 만들면 AI가 답할 때 그 내용까지 신경 써서 문제가 됐다.
    그래서 컨텍스트 범위는 "작업 폴더 = 그룹 폴더"로만 정한다.
@@ -32,7 +33,8 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 | 그룹 선택 중 새 그룹 폴더가 생김 | 자동 선택하지 않는다. 목록에만 추가한다 |
 | + 새 그룹 버튼 | 이름 입력 창(`#newGroupModal`)을 띄우고, 확인하면 만든다. 목록에만 추가한다. 세션은 유지한다 (`appCreated`로 자동 선택 대상에서 뺌) |
 | 그룹 삭제 (휴지통 아이콘 / 우클릭) | 확인한 뒤 `shell.trashItem`으로 휴지통에 보낸다. 그 그룹의 pty가 있으면 먼저 끈다(폴더 잠금 해제). 지금 쓰는 그룹이었으면 "그룹 없음"으로 간다 (그 터미널이 살아 있으면 그대로 보여준다) |
-| 새 세션 시작 화면 | 빈 터미널과 "claude, agy, opencode 등을 입력해 AI를 시작하세요" 안내만 보여준다. CLI를 자동으로 실행하지 않는다 |
+| 새 세션 시작 화면 | 빈 터미널과 "claude, agy, opencode 등을 입력해 AI를 시작하세요" 안내만 보여준다. 설정에 기본 입력이 없으면 CLI를 자동으로 실행하지 않는다 |
+| 새 터미널 기본 입력 (0.12.0) | 설정에 적은 명령(예: `claude`)을 터미널이 **새로 뜰 때마다** 실행한다 (앱 시작, 터미널 없는 그룹 선택, 리셋, 다시 열기. "그룹 없음"과 README 그룹도 같다). 살아 있는 터미널로 돌아올 때는 실행하지 않는다. "무효화" 버튼은 내용은 남기고 끄기만 한다. 명령이 끝나면 프롬프트가 남는다 |
 | 오른쪽 위 − (줄이기) | 창을 높이 40px 가로 막대로 줄인다. 왼쪽 위 위치와 폭은 그대로. 막대의 ⌄로 원래 크기 |
 | 오른쪽 위 × (닫기) | 앱 종료 (트레이의 종료와 같다). 0.11.0부터 키우기(□) 버튼과 설정의 "ContextPin 종료" 버튼은 없다 (사용자 요청) |
 | 파일 클릭 | 종류별로 모달에서 연다 (아래 renderer.js 참고) |
@@ -49,6 +51,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 | `src/renderer.js` (~670) | 테마(`THEMES`, `applyTheme`) · utils(`toast`, `safe`, `groupByName`) · 파일 종류(`fileKind`) · **터미널: 그룹마다 하나**(`terms`, `getTerm`, `showTerm`, `newSession`, `openGroupTerm`) · **state & sidebar**(`refresh`, `render`, `renderTree`, `select`, `deleteGroup`, `onAutoSelected`) · sidebar actions(`chooseRoot`, 새 그룹 창) · 줄이기·창 버튼 · **파일 보기**(`openFile`, `renderPreview`, `saveFile`) · `mdToHtml` · `csvToHtml` · settings · start |
 | `src/index.html` (~130) | 사이드바(`brand`, `groupList`, `newGroupBtn`) · 헤더(`resetBtn`, `folderBtn`, `.winctl`의 `minBtn`/`closeBtn`) · `#term` · `#readmeBar` · 모달들(`fileModal`, `newGroupModal`, `settingsModal`) · 줄인 막대(`#strip`) |
 | `src/style.css` (~190) | 테마 변수(`body[data-theme=…]`) · 사이드바 · `.term`/`.term-pane` · 모달 · `.file-view`/`.md` · `.strip` · `.readme-bar` |
+| `tools/` | `ui-test.js`(소스로 화면 확인) · `verify.js`(설치된 exe로 검증·캡처) · `scenario-lib.js`(둘이 같이 쓰는 격리 폴더·시나리오 도구 `t`) · `scenarios/` |
 | `src/preload.js` (~40) | `window.cp` API 목록. IPC 채널과 1:1 |
 
 ### 무엇을 바꿀 때 어디를 고치나
@@ -69,9 +72,27 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 3. `node --check src/main.js src/renderer.js src/preload.js`
 4. `./node_modules/.bin/electron tools/ui-test.js tools/scenarios/smoke.js`. 기능별 시나리오는 `tools/scenarios/`에 새로 만든다 (아래 테스트 방법).
 5. 스크린샷을 눈으로 확인한다 (`%TEMP%\contextpin-ui-test\shots`).
-6. 버전을 올린다 (아래 "버전 올리기"). **exe는 만들지 않는다.** `npm run dist`는 사용자가 직접 하거나, 만들어 달라고 말했을 때만 실행한다 (약 4분, 디스크 여유 2GB 이상 필요, 결과는 `dist/`).
+6. 버전을 올린다 (아래 "버전 올리기"). **exe는 만들지 않는다.** `npm run dist`는 사용자가 직접 하거나, 만들어 달라고 말했을 때나 검증을 요청했을 때만 실행한다 (약 4분, 디스크 여유 2GB 이상 필요, 결과는 `dist/`).
 7. 이 파일, `README.md`, `readmeText()`, 작업일지(`docs/diff/<날짜>.md`)를 고친다.
 8. 설치는 사용자에게 먼저 묻는다 (아래 설치 주의).
+
+### 검증 절차 (사용자가 "검증해줘"라고 할 때만)
+
+방금 고친 기능을 **설치된 exe**에서 확인하고 캡처를 남긴다. 검증 요청에는 설치용 exe 빌드와 설치가 포함된다.
+
+1. 대상을 정한다: 마지막 검증 뒤에 고친 기능. 작업일지의 최근 항목과 `git diff`로 본다.
+2. 그 기능의 시나리오가 `tools/scenarios/`에 없으면 만든다. 확인할 동작마다 `t.check(이름, 결과)`, 기능이 보이는 화면마다 `t.shot(이름)`을 넣는다.
+   실제 AI CLI는 켜지 않는다 (`echo` 등으로 대신한다).
+3. 설치 전에 확인한다. 아래 "설치할 때 주의"를 따른다.
+   - ContextPin이 켜져 있으면 터미널·AI 세션이 모두 꺼진다고 알리고 확인을 받는다.
+   - 설치본 소스를 커스텀한 곳이 있으면(`src.original`과 다르면) 덮어써도 되는지 묻는다.
+   - AI가 ContextPin 터미널 안에서 돌고 있으면 설치가 자기 세션을 끈다. `verify.js`가 막으므로, 사용자에게 다른 터미널에서 실행하라고 안내한다.
+4. `node tools/verify.js tools/scenarios/<기능>.js --install` (약 3~5분. 빌드 때문에 길어서 백그라운드로 돌린다)
+   - 설치용 exe 빌드 → 설치(`/S`) → 설치된 버전과 소스가 저장소와 같은지 확인 → 임시 설정으로 설치된 exe를 띄워 시나리오 실행 → 캡처.
+   - 앱이 켜져 있었으면 끝난 뒤 다시 켠다.
+   - 설치까지 됐는데 시나리오만 고쳐서 다시 돌릴 때는 `--install`을 뺀다.
+5. 캡처를 눈으로 확인한다: `out/snapshot/<YYYY-MM-DD>/<HH-MM-SS>.png` (git 제외).
+6. 실패하면 고치고 4번부터 다시 한다. 통과/실패 항목과 캡처 경로를 사용자에게 알리고 작업일지에 적는다.
 
 ### 설치할 때 주의 (실제로 겪은 것)
 
@@ -109,6 +130,9 @@ context-pin/
 ├─ build-icon.png          ← 설치 파일·exe 아이콘 (256×256, electron-builder가 ico로 변환)
 ├─ docs/diff/              ← 작업일지 (YYYY-MM-DD.md)
 ├─ tools/ui-test.js        ← 화면 확인용 드라이버 (테스트 방법 참고), tools/scenarios/ 에 시나리오
+├─ tools/verify.js         ← 설치된 exe 검증 + 캡처 ("검증 절차" 참고)
+├─ tools/clean-dist.js     ← 빌드 뒤 dist/의 이전 버전 exe 자동 삭제
+├─ out/snapshot/<날짜>/    ← 검증 캡처 (git 제외)
 ├─ dist/                   ← 빌드 결과 (git 제외)
 └─ src/
    ├─ main.js              ← 메인 프로세스: 창, 바탕화면 고정, 트레이, pty, 그룹/파일, IPC
@@ -183,6 +207,8 @@ context-pin/
     - `createdGroup`은 "그룹 없음" 자동 선택 규칙에 쓴다.
     - 시작 안내 문구는 `sessionBanner()`를 `powershell -NoExit -Command "Write-Host ..."`로 출력한다.
       xterm에 미리 쓰면 ConPTY가 시작하면서 화면을 지워 사라진다 (0.9.0까지의 버그, 2.5초 뒤 사라지는 것을 버퍼로 확인함).
+    - 기본 입력(`config.startupCommand`, `startupEnabled`)도 같은 `-Command`에서 `Invoke-Expression`으로 실행한다. 명령은 환경변수 `CONTEXTPIN_STARTUP`으로 넘기고 바로 지운다.
+      키 입력으로 보내면 PowerShell이 뜨기 전에 사라지고, `-Command`에 그대로 붙이면 따옴표·문법 오류가 안내 문구까지 깨뜨린다.
     - README 그룹 전용 안내는 터미널 출력이 아니라 터미널 아래 고정 막대(`#readmeBar`)다. `state.readmeGroup`과 지금 그룹이 같을 때만 보인다.
       막대의 두 문구는 누르면 클립보드로 복사된다.
 - **바탕화면 고정 (Windows 전용)**: `koffi`로 user32.dll을 호출한다.
@@ -259,6 +285,7 @@ npm run dist      # 설치용 + 포터블 exe 둘 다
 | `npm run dist:dir` | `dist/win-unpacked/` (압축 안 한 앱 폴더, 빠른 확인용) |
 
 아이콘·버전 정보는 electron-builder가 exe에 직접 넣는다.
+빌드가 성공하면 `tools/clean-dist.js`(`build.afterAllArtifactBuild`)가 `dist/`에서 현재 버전이 아닌 exe·blockmap을 지운다. 빌드가 실패하면 이전 exe는 남는다.
 `build.asar: false`다. 설치 폴더 `resources/app/src/`에 소스가 그대로 들어가서, 사용자가 고치고 재시작하면 반영된다 (README 그룹의 커스텀 안내가 이걸 전제로 한다).
 asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 함께 바꿔야 한다.
 
@@ -283,7 +310,7 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
 | x (0.12.0 → 1.0.0) | 기존 설정·그룹 폴더와 호환되지 않는 변경. 1.0.0(정식 버전)은 사용자가 정한다 | |
 
 - 여러 가지를 고쳤으면 가장 큰 변경을 기준으로 한 번만 올린다. y를 올리면 z는 0, x를 올리면 y와 z는 0으로 한다.
-- 문서, 작업일지, `tools/`만 고쳤으면 올리지 않는다.
+- 문서, 작업일지, `tools/`만 고쳤거나 exe 내용이 달라지지 않는 빌드 설정만 고쳤으면 올리지 않는다.
 - 사용자가 버전을 직접 말하면 그 버전을 쓴다.
 
 고칠 곳:
