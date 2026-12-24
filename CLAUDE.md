@@ -5,7 +5,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 사용자는 터미널에서 claude, agy, opencode, codex 같은 AI CLI를 직접 실행한다. 앱은 AI를 직접 부르지 않는다.
 그룹을 고르면 그 그룹 폴더(`groups/<이름>/`)에서 터미널이 새로 열리고, AI는 그 폴더 안에서 시작한다.
 
-- 현재 버전: 0.11.0
+- 현재 버전: 0.11.1
 - 사용자 문서: `README.md` (설치·사용법). 이 파일은 개발용 설명이다.
 
 ## 핵심 설계 원칙
@@ -60,7 +60,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 - **기본값 변경**: `defaults` + `DEFAULTS_VERSION`을 올리고 `loadConfig`에 `if (v < N)` 이전 코드 추가 → 이 파일의 config 목록.
 - **IPC 추가/삭제**: `main.js` `handle`/`ipcMain.on` · `preload.js` · `renderer.js` 호출부 · 이 파일의 IPC 목록.
 - **그룹·세션 동작**: `main.js` `select`/`session-start`/`onGroupsChanged`/`group-delete`와 `renderer.js` `select`/`openGroupTerm`/`deleteGroup`/`onAutoSelected`가 짝이다. 규칙 표를 먼저 사용자와 맞춘다.
-- **버전**: `package.json`, `README.md`의 설치 파일 이름, 이 파일 맨 위.
+- **버전**: 수정 내용을 보고 AI가 스스로 올린다. 기준과 고칠 곳은 아래 "버전 올리기".
 
 ### 작업 순서
 
@@ -69,7 +69,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 3. `node --check src/main.js src/renderer.js src/preload.js`
 4. `./node_modules/.bin/electron tools/ui-test.js tools/scenarios/smoke.js`. 기능별 시나리오는 `tools/scenarios/`에 새로 만든다 (아래 테스트 방법).
 5. 스크린샷을 눈으로 확인한다 (`%TEMP%\contextpin-ui-test\shots`).
-6. `npm run dist` (약 2~3분, 디스크 여유 2GB 이상 필요). 결과는 `dist/`.
+6. 버전을 올린다 (아래 "버전 올리기"). 그다음 `npm run dist` (약 2~3분, 디스크 여유 2GB 이상 필요). 결과는 `dist/`.
 7. 이 파일, `README.md`, `readmeText()`, 작업일지(`docs/diff/<날짜>.md`)를 고친다.
 8. 설치는 사용자에게 먼저 묻는다 (아래 설치 주의).
 
@@ -93,7 +93,6 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 | 테스트 앱이 바로 꺼짐 | 실제 앱의 단일 인스턴스 잠금. `CONTEXTPIN_USER_DATA`로 분리 |
 | 접기/펼치기 반복하면 창이 커짐 | 125% DPI에서 frameless `setBounds`가 2/1px씩 어긋남. `setBoundsExact` |
 | 설정이 이어지지 않음 / 두 버전이 동시에 뜸 | `productName` 때문에 userData가 `%APPDATA%\ContextPin`으로 바뀜. main.js 끝에서 `context-pin`으로 고정 |
-| 피드백 한글이 `?`로 감 | PS 5.1 `Invoke-RestMethod -Body '<문자열>'`. UTF-8 바이트로 보낸다 |
 | 설치 경로 문서가 틀림 | 설치 폴더 이름은 productName이 아니라 `name`(context-pin) |
 | 자동 실행 경로가 테스트 빌드로 바뀜 | 테스트 실행이 `setLoginItemSettings` 호출. `CONTEXTPIN_USER_DATA`가 있으면 등록 안 함 |
 | `npm run dist`가 ENOSPC | 디스크 부족. `dist/`를 지우고 다시 |
@@ -127,7 +126,7 @@ context-pin/
 <rootDir>\                 ← 사용자가 처음에 고른 폴더. "그룹 없음" 세션의 작업 폴더
 └─ groups\
    ├─ README\               ← rootDir마다 한 번 만드는 커스텀 안내 그룹 (지우면 다시 안 만듦)
-   │  ├─ README.md          ← 실제 내용: 할 수 있는 것 3가지, 소스 코드 링크, 사용법, 커스텀 규칙, 피드백 보내기
+   │  ├─ README.md          ← 실제 내용: 할 수 있는 것 2가지, 소스 코드 링크, 사용법, 커스텀 규칙
    │  ├─ AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md ← README.md를 가리키기만 하는 안내 (CLAUDE.md는 @README.md로 불러옴)
    │  └─ 커스텀-기록.md      ← AI가 고친 내용을 적는 곳 (AI가 만듦, 업데이트 후 다시 적용용)
    └─ <그룹 이름>\         ← 그룹 세션의 작업 폴더. 사이드바 트리의 루트
@@ -165,12 +164,11 @@ context-pin/
         - GROK.md: 커뮤니티 grok-cli
       새 CLI를 지원하려면 이 배열에 파일 이름을 더한다.
     - 안내 파일 첫 줄은 `POINTER_TITLE`("# ContextPin 커스텀 안내")이다. `isOurGuide`의 옛 표시(`# ContextPin 홈` 등)와 겹치면 `cleanAllLegacy`가 지우므로 바꿀 때 주의한다. `cleanAllLegacy`는 README 그룹을 건너뛴다.
-    - README.md가 안내하는 사용자 요청은 세 가지다: "프로그램 사용법 알려줘", "프로그램 커스터마이징 해줘", "개발자에게 피드백을 보내줘".
-      안내 파일(`pointerText`)도 이 세 가지를 README.md의 어느 절로 처리할지 가리킨다.
-    - 소스 코드 링크 `SOURCE_URL`(https://github.com/kkkj0410/context-pin), 피드백 주소 `FEEDBACK_URL`(POST `{"message": "..."}`).
-    - 피드백은 앱이 직접 보내지 않는다. AI가 README.md의 규칙대로 보낸다: 내용 정리 → 사용자 확인 → 개인 정보 빼기 → `[ContextPin <버전>]` 머리말.
-      명령은 `ConvertTo-Json` + `[Text.Encoding]::UTF8.GetBytes`로 보낸다.
-      Windows PowerShell 5.1의 `Invoke-RestMethod -Body '<문자열>'`은 한글을 `?`로 바꿔 보낸다 (로컬 에코 서버로 확인함).
+    - README.md가 안내하는 사용자 요청은 두 가지다: "프로그램 사용법 알려줘", "프로그램 커스터마이징 해줘".
+      안내 파일(`pointerText`)도 이 두 가지를 README.md의 어느 절로 처리할지 가리킨다.
+    - 소스 코드 링크 `SOURCE_URL`(https://github.com/kkkj0410/context-pin).
+    - 개발자에게 피드백 보내기는 뺐다 (2026-12-24, 사용자 결정: 로컬 프로그램이 외부와 연결돼 보이면 쓰는 사람이 보안을 걱정하게 된다).
+      `removeFeedbackGuide`가 시작할 때 이미 만들어진 README 그룹에서 그 부분만 지운다.
     - `ensureSourceBackup`: 패키지된 설치본에서 `src.original`이 없으면 `src`를 복사한다. 재설치하면 설치 폴더가 바뀌어 새 원본으로 다시 만들어진다.
     - 커스텀 안내는 `programInfo()`로 갈린다: 설치본(asar 아님)은 `app.getAppPath()/src` 경로를 적는다.
       포터블(`PORTABLE_EXECUTABLE_DIR`)은 매번 임시 폴더에 풀려서 커스텀이 안 된다고 적고 설치본 경로를 안내한다.
@@ -186,7 +184,7 @@ context-pin/
     - 시작 안내 문구는 `sessionBanner()`를 `powershell -NoExit -Command "Write-Host ..."`로 출력한다.
       xterm에 미리 쓰면 ConPTY가 시작하면서 화면을 지워 사라진다 (0.9.0까지의 버그, 2.5초 뒤 사라지는 것을 버퍼로 확인함).
     - README 그룹 전용 안내는 터미널 출력이 아니라 터미널 아래 고정 막대(`#readmeBar`)다. `state.readmeGroup`과 지금 그룹이 같을 때만 보인다.
-      막대의 세 문구는 누르면 클립보드로 복사된다.
+      막대의 두 문구는 누르면 클립보드로 복사된다.
 - **바탕화면 고정 (Windows 전용)**: `koffi`로 user32.dll을 호출한다.
     - `SetWindowLongPtrW(GWLP_HWNDPARENT, Progman)`으로 창의 소유자를 바탕화면 창으로 바꾸고, `SetWindowPos(HWND_BOTTOM)`으로 맨 아래에 놓는다.
       효과: 작업표시줄에 안 나오고, Win+D에도 남고, 다른 창 뒤에 깔린다.
@@ -274,10 +272,24 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
 그 원본 소스는 남아 있지 않아서, 옛 설치 파일 안의 `app.asar`에서 `src/`를 복구하고 electron-builder 방식으로 바꿨다.
 옛 설치 파일로 설치한 것은 appId가 달라 자동으로 지워지지 않을 수 있다. 그럴 때는 수동으로 제거한다.
 
-### 버전 올릴 때 고칠 곳
+### 버전 올리기
 
-- `package.json`의 `version` (exe 버전 정보와 출력 파일 이름이 여기서 정해진다)
-- `README.md`의 설치 파일 이름
+`src/`나 빌드 설정을 고쳤으면 AI가 수정 내용을 보고 `x.y.z` 중 어디를 올릴지 스스로 정해서 올린다. 사용자에게 묻지 않고, 올린 버전과 이유를 결과에 한 줄로 알린다.
+
+| 올릴 자리 | 기준 | 예 |
+|---|---|---|
+| z (0.11.0 → 0.11.1) | 버그 수정, 문구·모양 수정, 작은 기능 정리 | 피드백 안내 제거 |
+| y (0.11.1 → 0.12.0) | 새 기능, 동작 규칙 표가 바뀌는 변경, 기본값 변경 | 그룹마다 터미널 유지 |
+| x (0.12.0 → 1.0.0) | 기존 설정·그룹 폴더와 호환되지 않는 변경. 1.0.0(정식 버전)은 사용자가 정한다 | |
+
+- 여러 가지를 고쳤으면 가장 큰 변경을 기준으로 한 번만 올린다. y를 올리면 z는 0, x를 올리면 y와 z는 0으로 한다.
+- 문서, 작업일지, `tools/`만 고쳤으면 올리지 않는다.
+- 사용자가 버전을 직접 말하면 그 버전을 쓴다.
+
+고칠 곳:
+- `npm version <버전> --no-git-tag-version` (`package.json`과 `package-lock.json`을 함께 바꾼다. exe 버전 정보와 출력 파일 이름이 여기서 정해진다)
+- `README.md`의 설치 파일 이름 (설치용·포터블)
+- 이 파일 맨 위의 "현재 버전"
 
 ## 테스트 방법 (Windows)
 

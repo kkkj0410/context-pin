@@ -10,8 +10,8 @@
 
 | 파일 | 설명 |
 |---|---|
-| `ContextPin-Setup-0.11.0.exe` | **설치용.** 관리자 권한 없이 `%LOCALAPPDATA%\Programs\context-pin`에 설치하고 바탕화면·시작 메뉴에 바로가기를 만듭니다. 설치가 끝나면 바로 실행됩니다. |
-| `ContextPin-0.11.0-Portable.exe` | **설치 없이 실행.** 아무 폴더에 두고 더블클릭하면 됩니다. 기능 커스텀은 안 됩니다. |
+| `ContextPin-Setup-0.11.1.exe` | **설치용.** 관리자 권한 없이 `%LOCALAPPDATA%\Programs\context-pin`에 설치하고 바탕화면·시작 메뉴에 바로가기를 만듭니다. 설치가 끝나면 바로 실행됩니다. |
+| `ContextPin-0.11.1-Portable.exe` | **설치 없이 실행.** 아무 폴더에 두고 더블클릭하면 됩니다. 기능 커스텀은 안 됩니다. |
 
 처음 실행할 때 SmartScreen 경고가 뜨면 "추가 정보 → 실행"을 누르세요. 코드 서명이 없어서 뜨는 경고입니다.
 
@@ -44,8 +44,7 @@ README 그룹에서 AI(claude, codex, gemini, agy, opencode, grok, qwen 등)를 
 README 그룹에는 각 AI가 자동으로 읽는 안내 파일(AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md)이 있어서, AI가 README.md를 읽고 소스 위치와 규칙을 알게 됩니다.
 고친 뒤 앱이 안 켜지면 같은 위치의 `src.original`(처음 실행 때 만든 원본 백업)을 `src`에 덮어쓰면 됩니다.
 
-README 그룹을 고르면 터미널 아래에 AI에게 할 수 있는 말 세 가지가 보입니다: **프로그램 사용법 알려줘 / 프로그램 커스터마이징 해줘 / 개발자에게 피드백을 보내줘**.
-피드백은 AI가 내용을 정리해 보여주고, 확인을 받은 뒤 개발자에게 보냅니다.
+README 그룹을 고르면 터미널 아래에 AI에게 할 수 있는 말 두 가지가 보입니다: **프로그램 사용법 알려줘 / 프로그램 커스터마이징 해줘**.
 
 소스 코드: https://github.com/kkkj0410/context-pin
 

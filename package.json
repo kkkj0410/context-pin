@@ -1,7 +1,7 @@
 {
   "name": "context-pin",
   "productName": "ContextPin",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "바탕화면에 박아두는 컨텍스트 그룹 + 터미널(claude, agy 등) 앱",
   "author": "ContextPin",
   "main": "src/main.js",

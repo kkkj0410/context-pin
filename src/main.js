@@ -147,7 +147,6 @@ const POINTER_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'QWEN.md', 'GROK.m
 const POINTER_TITLE = '# ContextPin 커스텀 안내';   // isOurGuide의 옛 표시와 겹치면 안 된다 (겹치면 cleanAllLegacy가 지움)
 const CUSTOM_LOG = '커스텀-기록.md';
 const SOURCE_URL = 'https://github.com/kkkj0410/context-pin';
-const FEEDBACK_URL = 'https://feedback.choeyoungju1234.workers.dev';   // POST {"message": "..."}
 
 function programInfo() {
   const appPath = app.getAppPath();
@@ -176,10 +175,9 @@ function pointerText(name) {
     '',
     '이 폴더는 ContextPin 앱의 README 그룹이다. 무엇을 하든 먼저 **같은 폴더의 README.md를 끝까지 읽어라.**',
     'README.md에 앱 사용법, ContextPin 프로그램 소스의 위치, 소스를 고칠 때 지킬 규칙이 있다.',
-    '사용자가 할 수 있는 요청은 세 가지다. 각각 README.md의 해당 절을 따른다.',
+    '사용자가 할 수 있는 요청은 두 가지다. 각각 README.md의 해당 절을 따른다.',
     '- "프로그램 사용법 알려줘" → README.md의 사용법을 설명한다',
     '- "프로그램 커스터마이징 해줘" → "AI가 고칠 때 지킬 것"을 따라 소스를 고친다',
-    '- "개발자에게 피드백을 보내줘" → "개발자에게 피드백 보내기"를 따라 보낸다',
     '',
     `이 파일(${name})은 README.md를 가리키기만 한다. 내용은 README.md에만 있다.`
   ];
@@ -250,28 +248,6 @@ ${rules(p.installedSrc, path.join(path.dirname(p.installedSrc), 'src.original'))
 최신 설치 파일로 다시 설치하면 소스 파일이 풀린 채로 설치되어 커스텀할 수 있습니다.
 AI도 이 상태에서는 고칠 수 없다. 사용자가 커스텀을 부탁하면 이 이유를 설명하고 다시 설치하라고 안내한다.`;
 
-  const feedback = `## 개발자에게 피드백 보내기
-
-불편한 점이나 바라는 기능을 개발자에게 보낼 수 있습니다. 이 그룹에서 AI를 켜고 "개발자에게 피드백을 보내줘"라고 말하세요.
-
-AI가 보낼 때 지킬 것:
-1. 사용자가 말한 불편사항·요청을 한국어로 정리한다. 무엇을 하다가, 무엇이 문제였고, 어떻게 되길 바라는지.
-2. **보내기 전에 보낼 내용 전체를 사용자에게 보여주고 "보낼까요?"라고 확인을 받는다.** 확인 없이 보내지 않는다.
-3. 사용자 이름, 이메일, 파일 경로, 그룹 이름 같은 개인 정보는 사용자가 넣으라고 하지 않으면 빼거나 일반적인 말로 바꾼다.
-4. 메시지 맨 앞에 \`[ContextPin ${app.getVersion()}]\`을 붙인다.
-5. 아래 PowerShell 명령으로 보낸다. \`$msg\` 안에 정리한 내용을 넣는다.
-   - 한글이 깨지지 않게 꼭 이 형태(ConvertTo-Json + UTF-8 바이트)를 쓴다. 본문을 문자열로 바로 넘기면 Windows PowerShell 5.1에서 한글이 ?로 바뀐다.
-   - bash 같은 다른 셸에서 일한다면 이 명령을 \`powershell -NoProfile -Command\`로 실행하거나, 같은 JSON을 UTF-8로 POST한다.
-6. 보낸 뒤 성공했는지(응답) 사용자에게 알려준다. 실패하면 오류를 그대로 보여준다.
-
-\`\`\`powershell
-$msg = @'
-[ContextPin ${app.getVersion()}] 여기에 정리한 내용
-'@
-$body = @{ message = $msg } | ConvertTo-Json -Compress
-Invoke-RestMethod -Uri "${FEEDBACK_URL}" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
-\`\`\``;
-
   return `# ContextPin 사용법
 
 바탕화면에 박아두는 컨텍스트 그룹 + 터미널 앱입니다.
@@ -285,7 +261,6 @@ Invoke-RestMethod -Uri "${FEEDBACK_URL}" -Method Post -ContentType "application/
 |---|---|
 | 프로그램 사용법 알려줘 | 이 문서의 "기본 사용"과 "버튼"을 바탕으로 설명합니다 |
 | 프로그램 커스터마이징 해줘 | 바꾸고 싶은 점을 듣고, 아래 "기능 바꾸기"의 규칙대로 ContextPin 소스를 고칩니다 |
-| 개발자에게 피드백을 보내줘 | 불편사항·요청을 정리해 보여주고, 확인을 받은 뒤 개발자에게 보냅니다 |
 
 ## 소스 코드
 
@@ -317,8 +292,6 @@ ContextPin 소스 코드: ${SOURCE_URL}
 
 ${custom}
 
-${feedback}
-
 ---
 이 그룹은 처음에 한 번만 만들어집니다. 필요 없으면 지워도 되고, 다시 생기지 않습니다.
 AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md는 여러 AI 도구가 이 README를 자동으로 읽게 하는 안내 파일입니다. 이 그룹에만 있습니다.
@@ -335,6 +308,25 @@ function seedReadme() {
   } catch (e) { console.error('README 그룹을 만들지 못했습니다:', e); return; }
   config.readmeSeeded = [...config.readmeSeeded, config.rootDir];
   saveConfig();
+}
+
+// 0.10.0~0.11.0이 README 그룹에 적어 둔 "개발자에게 피드백 보내기"(외부 서버로 보내는 명령)를 지운다.
+// 앱이 쓴 부분만 빼고 나머지 내용은 그대로 둔다.
+function removeFeedbackGuide() {
+  if (!config.rootDir) return;
+  const dir = path.join(groupsDir(), README_GROUP);
+  for (const name of ['README.md', ...POINTER_FILES]) {
+    const f = path.join(dir, name);
+    try {
+      const old = fs.readFileSync(f, 'utf8');
+      const text = old
+        .replace(/^## 개발자에게 피드백 보내기\r?\n(?:(?!\n## )[\s\S])*?\n```powershell\r?\n(?:(?!\n## )[\s\S])*?\n```\r?\n(?:\r?\n)?/m, '')
+        .replace(/^\| 개발자에게 피드백을 보내줘 \|.*\r?\n/m, '')
+        .replace(/^- "개발자에게 피드백을 보내줘" →.*\r?\n/m, '')
+        .replace('사용자가 할 수 있는 요청은 세 가지다.', '사용자가 할 수 있는 요청은 두 가지다.');
+      if (text !== old) fs.writeFileSync(f, text, 'utf8');
+    } catch {}   // 파일이 없거나 잠겨 있으면 건너뛴다
+  }
 }
 
 // 이전 버전이 만든 안내 파일과 권한 설정을 지운다 (사용자가 직접 쓴 파일은 건드리지 않음)
@@ -472,6 +464,7 @@ function watchRoot() {
   if (!config.rootDir || !fs.existsSync(config.rootDir)) return;
   fs.mkdirSync(groupsDir(), { recursive: true });
   cleanAllLegacy();
+  removeFeedbackGuide();
   flattenContextDirs();
   seedReadme();          // knownGroups를 채우기 전에 만들어야 자동 선택 대상이 되지 않는다
   knownGroups.clear();
