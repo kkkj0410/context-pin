@@ -69,7 +69,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 3. `node --check src/main.js src/renderer.js src/preload.js`
 4. `./node_modules/.bin/electron tools/ui-test.js tools/scenarios/smoke.js`. 기능별 시나리오는 `tools/scenarios/`에 새로 만든다 (아래 테스트 방법).
 5. 스크린샷을 눈으로 확인한다 (`%TEMP%\contextpin-ui-test\shots`).
-6. 버전을 올린다 (아래 "버전 올리기"). 그다음 `npm run dist` (약 2~3분, 디스크 여유 2GB 이상 필요). 결과는 `dist/`.
+6. 버전을 올린다 (아래 "버전 올리기"). **exe는 만들지 않는다.** `npm run dist`는 사용자가 직접 하거나, 만들어 달라고 말했을 때만 실행한다 (약 4분, 디스크 여유 2GB 이상 필요, 결과는 `dist/`).
 7. 이 파일, `README.md`, `readmeText()`, 작업일지(`docs/diff/<날짜>.md`)를 고친다.
 8. 설치는 사용자에게 먼저 묻는다 (아래 설치 주의).
 
