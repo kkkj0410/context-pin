@@ -130,6 +130,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 context-pin/
 ├─ CLAUDE.md               ← 이 파일
 ├─ README.md               ← 사용자용 설명서
+├─ LICENSE                 ← MIT (설치본의 resources/app/에도 들어간다)
 ├─ package.json            ← 의존성 버전 고정, electron-builder 설정 (설치·포터블 둘 다)
 ├─ build-icon.png          ← 설치 파일·exe 아이콘 (256×256, electron-builder가 ico로 변환)
 ├─ docs/diff/              ← 작업일지 (YYYY-MM-DD.md)
@@ -323,6 +324,16 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
 - `npm version <버전> --no-git-tag-version` (`package.json`과 `package-lock.json`을 함께 바꾼다. exe 버전 정보와 출력 파일 이름이 여기서 정해진다)
 - `README.md`의 설치 파일 이름 (설치용·포터블)
 - 이 파일 맨 위의 "현재 버전"
+
+### GitHub Release 올리기 (사용자가 요청할 때만)
+
+1. `npm run dist`로 설치용·포터블을 만든다. `node tools/verify.js <시나리오> --exe dist/win-unpacked/ContextPin.exe`로 확인한다 (설치하지 않으므로 사용자 앱이 꺼지지 않는다).
+2. 커밋하고 push한다. 태그는 exe를 만든 소스와 같은 커밋에 붙인다.
+3. `gh release create v<버전> <설치용 exe> <포터블 exe> --target main --title "ContextPin <버전>" --notes-file <파일>`
+   - 설명에 바뀐 점, 어느 파일을 받을지, SmartScreen 안내, SHA-256을 적는다.
+4. 올라간 파일의 크기와 해시가 로컬과 같은지 본다.
+
+이미 공개한 버전의 exe는 바꿔 올리지 않는다. 고칠 것이 있으면 버전을 올린다.
 
 ## 테스트 방법 (Windows)
 

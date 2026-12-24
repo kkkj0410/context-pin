@@ -4,6 +4,7 @@
   "version": "0.12.1",
   "description": "바탕화면에 박아두는 컨텍스트 그룹 + 터미널(claude, agy 등) 앱",
   "author": "ContextPin",
+  "license": "MIT",
   "main": "src/main.js",
   "private": true,
   "scripts": {
@@ -30,7 +31,8 @@
     "afterAllArtifactBuild": "tools/clean-dist.js",
     "files": [
       "src/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "directories": {
       "output": "dist"

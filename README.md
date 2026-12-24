@@ -7,7 +7,7 @@
 
 ## 설치
 
-두 가지 중 하나를 고르세요.
+[다운로드 페이지](https://github.com/kkkj0410/context-pin/releases/latest)에서 두 가지 중 하나를 받으세요.
 
 | 파일 | 설명 |
 |---|---|
@@ -56,3 +56,7 @@ README 그룹을 고르면 터미널 아래에 AI에게 할 수 있는 말 두 �
 
 Windows 설정 → 앱 → ContextPin → 제거.
 그룹 폴더와 설정(`%APPDATA%\context-pin\config.json`)은 지워지지 않습니다.
+
+## 라이선스
+
+[MIT](LICENSE). 자유롭게 쓰고, 고치고, 배포할 수 있습니다.
