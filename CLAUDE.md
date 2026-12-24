@@ -108,7 +108,6 @@ context-pin/
 ├─ README.md               ← 사용자용 설명서
 ├─ package.json            ← 의존성 버전 고정, electron-builder 설정 (설치·포터블 둘 다)
 ├─ build-icon.png          ← 설치 파일·exe 아이콘 (256×256, electron-builder가 ico로 변환)
-├─ ContextPin-Setup-0.9.0.exe ← 소스 복구에 쓴 옛 설치 파일 (git 제외, 보관용)
 ├─ docs/diff/              ← 작업일지 (YYYY-MM-DD.md)
 ├─ tools/ui-test.js        ← 화면 확인용 드라이버 (테스트 방법 참고), tools/scenarios/ 에 시나리오
 ├─ dist/                   ← 빌드 결과 (git 제외)
