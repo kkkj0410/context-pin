@@ -20,7 +20,7 @@ function prepare(work, scenario) {
   }
   // BOM 없는 UTF-8 (BOM이 있으면 JSON 파싱이 실패해서 기본값으로 덮어쓴다)
   const DEFAULTS_VERSION = Number((fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8').match(/DEFAULTS_VERSION = (\d+)/) || [])[1] || 0);
-  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ rootDir: root, defaultsVersion: DEFAULTS_VERSION, ...(scenario.config || {}) }));
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ rootDir: root, defaultsVersion: DEFAULTS_VERSION, ...(typeof scenario.config === 'function' ? scenario.config(root) : scenario.config || {}) }));
   return { userData, root, groupsDir };
 }
 

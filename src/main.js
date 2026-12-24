@@ -49,6 +49,7 @@ const defaults = {
   startupCommand: '',  // 새 터미널이 뜰 때 자동으로 입력할 명령 (예: claude). 비어 있으면 아무것도 안 한다
   startupEnabled: true, // 기본 입력 사용 여부 (무효화해도 startupCommand는 남겨 둔다)
   readmeSeeded: [],    // README 그룹을 이미 만들어 준 rootDir 목록 (지워도 다시 만들지 않음)
+  readmeHashes: {},    // { rootDir: { 파일 이름: 앱이 마지막으로 쓴 내용의 해시 } }. 사용자가 고쳤는지 구분한다
   flattenedRoots: []   // 옛 groups/<이름>/context/ 구조를 groups/<이름>/ 으로 옮긴 rootDir 목록
 };
 let config = { ...defaults };
@@ -273,6 +274,7 @@ ContextPin 소스 코드: ${SOURCE_URL}
 1. 왼쪽 아래 **+ 새 그룹** 버튼을 누르고, 뜨는 창에 이름을 넣어 그룹을 만듭니다.
 2. 그룹을 클릭하면 그 그룹 폴더(\`${path.join(config.rootDir || '<폴더>', 'groups', '<그룹 이름>')}\`)에서 새 터미널이 열립니다.
 3. 터미널에 \`claude\`, \`agy\`, \`opencode\`, \`codex\` 등을 입력해 AI를 시작합니다. AI는 그 그룹 폴더 안에서 일합니다.
+   매번 입력하기 번거로우면 ⚙ 설정의 **새 터미널 기본 입력**에 \`claude\`처럼 적어 두세요. 터미널이 새로 뜰 때마다 자동으로 실행됩니다. **무효화** 버튼으로 끌 수 있습니다.
    다른 그룹으로 옮겨도 이전 그룹의 터미널(AI 대화)은 그대로 남아 있습니다. 돌아오면 이어서 쓸 수 있습니다.
 4. 그룹 폴더에 넣은 파일은 왼쪽 목록에 보입니다. 클릭하면 종류별로 바로 볼 수 있습니다.
    - md, csv: 미리보기 (편집 버튼으로 고치기)
@@ -296,6 +298,7 @@ ${custom}
 
 ---
 이 그룹은 처음에 한 번만 만들어집니다. 필요 없으면 지워도 되고, 다시 생기지 않습니다.
+업데이트로 이 설명이 바뀌면 앱이 README.md를 새 내용으로 바꿉니다. 직접 고친 내용이 있었으면 README.이전.md로 남겨 둡니다.
 AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md는 여러 AI 도구가 이 README를 자동으로 읽게 하는 안내 파일입니다. 이 그룹에만 있습니다.
 `;
 }
@@ -310,6 +313,39 @@ function seedReadme() {
   } catch (e) { console.error('README 그룹을 만들지 못했습니다:', e); return; }
   config.readmeSeeded = [...config.readmeSeeded, config.rootDir];
   saveConfig();
+}
+
+// 앱의 설명(readmeText, pointerText)이 바뀌었으면 이미 있는 README 그룹에도 반영한다.
+// - 앱이 쓴 그대로면 새 내용으로 바꾼다. 사용자가 고쳤거나 알 수 없으면 <이름>.이전.md로 남기고 바꾼다.
+// - 설명이 그대로면 사용자가 고친 파일도 건드리지 않는다. 지운 파일은 다시 만들지 않는다.
+const hashText = t => require('crypto').createHash('sha256').update(t).digest('hex');
+function refreshReadme() {
+  if (!config.rootDir) return;
+  const dir = path.join(groupsDir(), README_GROUP);
+  const known = { ...((config.readmeHashes || {})[config.rootDir] || {}) };
+  let changed = false;
+  for (const name of ['README.md', ...POINTER_FILES]) {
+    const f = path.join(dir, name);
+    try {
+      if (!fs.existsSync(f)) continue;
+      const text = name === 'README.md' ? readmeText() : pointerText(name);
+      const hash = hashText(text);
+      if (known[name] === hash) continue;
+      const old = fs.readFileSync(f, 'utf8');
+      if (old !== text) {
+        if (hashText(old) !== known[name]) {
+          const base = path.join(dir, path.basename(name, '.md') + '.이전');
+          let backup = base + '.md';
+          for (let i = 2; fs.existsSync(backup); i++) backup = `${base}-${i}.md`;
+          fs.writeFileSync(backup, old, 'utf8');
+        }
+        fs.writeFileSync(f, text, 'utf8');
+      }
+      known[name] = hash;
+      changed = true;
+    } catch (e) { console.error('README 그룹을 새 내용으로 바꾸지 못했습니다:', name, e); }
+  }
+  if (changed) { config.readmeHashes = { ...config.readmeHashes, [config.rootDir]: known }; saveConfig(); }
 }
 
 // 0.10.0~0.11.0이 README 그룹에 적어 둔 "개발자에게 피드백 보내기"(외부 서버로 보내는 명령)를 지운다.
@@ -469,6 +505,7 @@ function watchRoot() {
   removeFeedbackGuide();
   flattenContextDirs();
   seedReadme();          // knownGroups를 채우기 전에 만들어야 자동 선택 대상이 되지 않는다
+  refreshReadme();
   knownGroups.clear();
   for (const g of listGroups()) knownGroups.add(g.name);
   let t = null;

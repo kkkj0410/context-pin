@@ -5,7 +5,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 사용자는 터미널에서 claude, agy, opencode, codex 같은 AI CLI를 직접 실행한다. 앱은 AI를 직접 부르지 않는다.
 그룹을 고르면 그 그룹 폴더(`groups/<이름>/`)에서 터미널이 새로 열리고, AI는 그 폴더 안에서 시작한다.
 
-- 현재 버전: 0.12.0
+- 현재 버전: 0.12.1
 - 사용자 문서: `README.md` (설치·사용법). 이 파일은 개발용 설명이다.
 
 ## 핵심 설계 원칙
@@ -47,11 +47,11 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 
 | 파일 (줄 수) | 절 → 안에 있는 것 |
 |---|---|
-| `src/main.js` (~870) | 상단 상수(`TEXT_EXT`, `HOME_KEY`, `sessions`) · **config**(`defaults`, `DEFAULTS_VERSION`, `loadConfig`) · **folders**(`groupDir`, `contextPath`, `flattenContextDirs`) · **README 그룹**(`readmeText`: 사용자에게 보이는 긴 설명 문서, `pointerText`, `seedReadme`, `cleanAllLegacy`) · 파일 트리(`textLike`, `readTree`, `listGroups`, `onGroupsChanged`, `watchRoot`) · **terminal session**(`startSession`, `killSession`, `sessionBanner`) · **바탕화면에 박아두기**(koffi) · **줄이기** · **window**(`createWindow`, `createTray`) · **IPC**(`handle(...)` 전부, `state` 응답 모양) · **app**(userData 고정, 단일 인스턴스, `whenReady`) |
-| `src/renderer.js` (~670) | 테마(`THEMES`, `applyTheme`) · utils(`toast`, `safe`, `groupByName`) · 파일 종류(`fileKind`) · **터미널: 그룹마다 하나**(`terms`, `getTerm`, `showTerm`, `newSession`, `openGroupTerm`) · **state & sidebar**(`refresh`, `render`, `renderTree`, `select`, `deleteGroup`, `onAutoSelected`) · sidebar actions(`chooseRoot`, 새 그룹 창) · 줄이기·창 버튼 · **파일 보기**(`openFile`, `renderPreview`, `saveFile`) · `mdToHtml` · `csvToHtml` · settings · start |
+| `src/main.js` (~910) | 상단 상수(`TEXT_EXT`, `HOME_KEY`, `sessions`) · **config**(`defaults`, `DEFAULTS_VERSION`, `loadConfig`) · **folders**(`groupDir`, `contextPath`, `flattenContextDirs`) · **README 그룹**(`readmeText`: 사용자에게 보이는 긴 설명 문서, `pointerText`, `seedReadme`, `refreshReadme`, `removeFeedbackGuide`, `cleanAllLegacy`) · 파일 트리(`textLike`, `readTree`, `listGroups`, `onGroupsChanged`, `watchRoot`) · **terminal session**(`startSession`, `killSession`, `sessionBanner`) · **바탕화면에 박아두기**(koffi) · **줄이기** · **window**(`createWindow`, `createTray`) · **IPC**(`handle(...)` 전부, `state` 응답 모양) · **app**(userData 고정, 단일 인스턴스, `whenReady`) |
+| `src/renderer.js` (~690) | 테마(`THEMES`, `applyTheme`) · utils(`toast`, `safe`, `groupByName`) · 파일 종류(`fileKind`) · **터미널: 그룹마다 하나**(`terms`, `getTerm`, `showTerm`, `newSession`, `openGroupTerm`) · **state & sidebar**(`refresh`, `render`, `renderTree`, `select`, `deleteGroup`, `onAutoSelected`) · sidebar actions(`chooseRoot`, 새 그룹 창) · 줄이기·창 버튼 · **파일 보기**(`openFile`, `renderPreview`, `saveFile`) · `mdToHtml` · `csvToHtml` · settings(`renderStartup`: 기본 입력) · start |
 | `src/index.html` (~130) | 사이드바(`brand`, `groupList`, `newGroupBtn`) · 헤더(`resetBtn`, `folderBtn`, `.winctl`의 `minBtn`/`closeBtn`) · `#term` · `#readmeBar` · 모달들(`fileModal`, `newGroupModal`, `settingsModal`) · 줄인 막대(`#strip`) |
 | `src/style.css` (~190) | 테마 변수(`body[data-theme=…]`) · 사이드바 · `.term`/`.term-pane` · 모달 · `.file-view`/`.md` · `.strip` · `.readme-bar` |
-| `tools/` | `ui-test.js`(소스로 화면 확인) · `verify.js`(설치된 exe로 검증·캡처) · `scenario-lib.js`(둘이 같이 쓰는 격리 폴더·시나리오 도구 `t`) · `scenarios/` |
+| `tools/` | `ui-test.js`(소스로 화면 확인) · `verify.js`(설치된 exe로 검증·캡처) · `clean-dist.js`(빌드 뒤 이전 버전 exe 삭제) · `scenario-lib.js`(둘이 같이 쓰는 격리 폴더·시나리오 도구 `t`) · `scenarios/` |
 | `src/preload.js` (~40) | `window.cp` API 목록. IPC 채널과 1:1 |
 
 ### 무엇을 바꿀 때 어디를 고치나
@@ -59,7 +59,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 - **버튼·기능 추가/제거**: `index.html`(요소) → `renderer.js`(이벤트, `render`) → `style.css` → (main이 필요하면) `preload.js` API + `main.js` `handle` + `state` 응답 필드 → 트레이 메뉴(`createTray`)에도 있는지 확인.
   - 지울 때는 `grep -n "<id>\|<함수명>" src/*`로 남은 참조를 찾는다. 이벤트 등록 하나만 남아도 renderer가 시작하다 멈춘다 (`$('x')`가 null).
 - **사용자에게 보이는 설명**은 세 곳이 같아야 한다: `main.js`의 `readmeText()`(README 그룹 문서), `README.md`, 이 파일의 규칙 표. 그 밖에 renderer의 `toast`·`subtitle` 문구, `index.html`의 `title` 속성.
-  - `readmeText()`는 이미 만들어진 README 그룹에는 다시 쓰지 않는다 (`config.readmeSeeded`). 기존 사용자에게 반영하려면 따로 처리해야 한다.
+  - `readmeText()`·`pointerText()`를 고치면 이미 만들어진 README 그룹에도 다음 실행 때 자동으로 반영된다 (`refreshReadme`, 0.12.1). `<rootDir>\groups\README\` 파일을 직접 고치지 않는다.
 - **기본값 변경**: `defaults` + `DEFAULTS_VERSION`을 올리고 `loadConfig`에 `if (v < N)` 이전 코드 추가 → 이 파일의 config 목록.
 - **IPC 추가/삭제**: `main.js` `handle`/`ipcMain.on` · `preload.js` · `renderer.js` 호출부 · 이 파일의 IPC 목록.
 - **그룹·세션 동작**: `main.js` `select`/`session-start`/`onGroupsChanged`/`group-delete`와 `renderer.js` `select`/`openGroupTerm`/`deleteGroup`/`onAutoSelected`가 짝이다. 규칙 표를 먼저 사용자와 맞춘다.
@@ -73,7 +73,11 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 4. `./node_modules/.bin/electron tools/ui-test.js tools/scenarios/smoke.js`. 기능별 시나리오는 `tools/scenarios/`에 새로 만든다 (아래 테스트 방법).
 5. 스크린샷을 눈으로 확인한다 (`%TEMP%\contextpin-ui-test\shots`).
 6. 버전을 올린다 (아래 "버전 올리기"). **exe는 만들지 않는다.** `npm run dist`는 사용자가 직접 하거나, 만들어 달라고 말했을 때나 검증을 요청했을 때만 실행한다 (약 4분, 디스크 여유 2GB 이상 필요, 결과는 `dist/`).
-7. 이 파일, `README.md`, `readmeText()`, 작업일지(`docs/diff/<날짜>.md`)를 고친다.
+7. **문서를 최신으로 맞춘다 (고칠 때마다, 묻지 않고).** 끝내기 전에 아래를 하나씩 보고, 이번 변경과 다른 내용이 남아 있으면 고친다.
+   - 이 파일(CLAUDE.md): 규칙 표, 파일 지도, config·IPC 목록, 폴더 구조, 알려진 한계
+   - README 그룹의 README.md: `src/main.js`의 `readmeText()` (사용법, 버튼 표, 커스텀 규칙). AI용 안내 파일은 `pointerText()`
+   - `README.md`: 사용자용 설치·사용법
+   - 작업일지: `docs/diff/<날짜>.md`
 8. 설치는 사용자에게 먼저 묻는다 (아래 설치 주의).
 
 ### 검증 절차 (사용자가 "검증해줘"라고 할 때만)
@@ -152,6 +156,7 @@ context-pin/
    ├─ README\               ← rootDir마다 한 번 만드는 커스텀 안내 그룹 (지우면 다시 안 만듦)
    │  ├─ README.md          ← 실제 내용: 할 수 있는 것 2가지, 소스 코드 링크, 사용법, 커스텀 규칙
    │  ├─ AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md, GROK.md ← README.md를 가리키기만 하는 안내 (CLAUDE.md는 @README.md로 불러옴)
+   │  ├─ *.이전.md           ← 설명을 새로 바꿀 때 남긴 사용자 수정본 (있을 때만)
    │  └─ 커스텀-기록.md      ← AI가 고친 내용을 적는 곳 (AI가 만듦, 업데이트 후 다시 적용용)
    └─ <그룹 이름>\         ← 그룹 세션의 작업 폴더. 사이드바 트리의 루트
       ├─ *.md, *.json, 이미지, PDF 등 (형식 제한 없음)
@@ -179,7 +184,8 @@ context-pin/
     - `contextPath`: 그룹 폴더 밖으로 나가는 경로를 막는다.
     - `textLike`: 확장자(`TEXT_EXT`)로 글 파일을 정하고, 모르는 확장자는 앞 4KB에 NUL이 없으면 글 파일로 본다 (LICENSE, Makefile 등).
     - `readTree`는 `stat`에 실패한 파일(잠김 등)을 건너뛴다. 하나 때문에 목록 전체가 깨지지 않게.
-- **README 그룹**: `seedReadme`/`readmeText`/`pointerText`. `watchRoot`에서 knownGroups를 채우기 전에 만든다 (자동 선택 대상이 되지 않게).
+- **README 그룹**: `seedReadme`/`refreshReadme`/`readmeText`/`pointerText`. `watchRoot`에서 knownGroups를 채우기 전에 만든다 (자동 선택 대상이 되지 않게).
+    - `refreshReadme`: 앱의 설명이 바뀌었으면 기존 파일을 새 내용으로 바꾼다. 앱이 마지막으로 쓴 해시(`config.readmeHashes`)와 다르면 사용자가 고친 것으로 보고 `<이름>.이전.md`로 남긴다. 지운 파일은 다시 만들지 않는다.
     - `POINTER_FILES`와 CLI 대응 (2026-12 각 도구 문서 기준)
         - AGENTS.md: Codex(ChatGPT), opencode, agy, Grok Build(xAI 공식), Crush
         - CLAUDE.md: Claude Code
@@ -336,8 +342,7 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
 
 ## 알려진 한계 / 남은 확인 사항
 
-- Windows 실기기 테스트를 하지 못했다.
-    - 바탕화면 고정, 키 입력, 설치 파일은 사용자 피드백을 받아서 고쳐야 한다.
+- 바탕화면 고정과 Win+D는 자동으로 확인하지 못한다. 설치와 터미널 동작은 `tools/verify.js`로 확인한다.
 - 코드 서명이 없다. 그래서 SmartScreen 경고가 뜬다.
 - 컨텍스트 격리는 작업 폴더를 정하는 것까지만 한다.
     - AI가 다른 폴더를 읽는 것을 막지 않는다.

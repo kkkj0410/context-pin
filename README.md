@@ -11,8 +11,8 @@
 
 | 파일 | 설명 |
 |---|---|
-| `ContextPin-Setup-0.12.0.exe` | **설치용.** 관리자 권한 없이 `%LOCALAPPDATA%\Programs\context-pin`에 설치하고 바탕화면·시작 메뉴에 바로가기를 만듭니다. 설치가 끝나면 바로 실행됩니다. |
-| `ContextPin-0.12.0-Portable.exe` | **설치 없이 실행.** 아무 폴더에 두고 더블클릭하면 됩니다. 기능 커스텀은 안 됩니다. |
+| `ContextPin-Setup-0.12.1.exe` | **설치용.** 관리자 권한 없이 `%LOCALAPPDATA%\Programs\context-pin`에 설치하고 바탕화면·시작 메뉴에 바로가기를 만듭니다. 설치가 끝나면 바로 실행됩니다. |
+| `ContextPin-0.12.1-Portable.exe` | **설치 없이 실행.** 아무 폴더에 두고 더블클릭하면 됩니다. 기능 커스텀은 안 됩니다. |
 
 처음 실행할 때 SmartScreen 경고가 뜨면 "추가 정보 → 실행"을 누르세요. 코드 서명이 없어서 뜨는 경고입니다.
 

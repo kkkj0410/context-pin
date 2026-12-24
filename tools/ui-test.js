@@ -6,7 +6,7 @@
 // - 작업 폴더(기본: %TEMP%\contextpin-ui-test)를 매번 비우고 userData/ 와 root/groups/ 를 만든다.
 // - 시나리오 파일은 module.exports = { groups, config, run } 형태다.
 //     groups: { '그룹 이름': { '파일 이름': '내용', ... }, ... }   (미리 만들 그룹과 파일)
-//     config: config.json에 더할 값 (예: { lastGroup: 'A', theme: 'orange' })
+//     config: config.json에 더할 값 (예: { lastGroup: 'A', theme: 'orange' }). rootDir가 필요하면 함수 (root) => ({...})
 //     run: async (t) => { ... }   t의 도구는 아래 참고
 // - 결과는 작업 폴더의 result.json, 스크린샷은 shots/*.png 에 남는다. 끝나면 경로를 출력한다.
 //
