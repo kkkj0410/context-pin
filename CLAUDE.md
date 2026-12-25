@@ -6,7 +6,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 그룹을 고르면 그 그룹 폴더(`groups/<이름>/`)에서 터미널이 새로 열리고, AI는 그 폴더 안에서 시작한다.
 
 - 현재 버전: 0.12.1
-- 사용자 문서: `README.md` (설치·사용법). 이 파일은 개발용 설명이다.
+- 사용자 문서: `README.md` (GitHub 소개: 핵심 기능·스크린샷·설치). 자세한 사용법은 README 그룹(`readmeText()`). 이 파일은 개발용 설명이다.
 
 ## 핵심 설계 원칙
 
@@ -58,7 +58,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 
 - **버튼·기능 추가/제거**: `index.html`(요소) → `renderer.js`(이벤트, `render`) → `style.css` → (main이 필요하면) `preload.js` API + `main.js` `handle` + `state` 응답 필드 → 트레이 메뉴(`createTray`)에도 있는지 확인.
   - 지울 때는 `grep -n "<id>\|<함수명>" src/*`로 남은 참조를 찾는다. 이벤트 등록 하나만 남아도 renderer가 시작하다 멈춘다 (`$('x')`가 null).
-- **사용자에게 보이는 설명**은 세 곳이 같아야 한다: `main.js`의 `readmeText()`(README 그룹 문서), `README.md`, 이 파일의 규칙 표. 그 밖에 renderer의 `toast`·`subtitle` 문구, `index.html`의 `title` 속성.
+- **사용자에게 보이는 설명**은 `main.js`의 `readmeText()`(README 그룹 문서)와 이 파일의 규칙 표가 같아야 한다. `README.md`는 핵심 기능만 짧게 적으므로 그 내용이 바뀔 때만 고친다. 그 밖에 renderer의 `toast`·`subtitle` 문구, `index.html`의 `title` 속성.
   - `readmeText()`·`pointerText()`를 고치면 이미 만들어진 README 그룹에도 다음 실행 때 자동으로 반영된다 (`refreshReadme`, 0.12.1). `<rootDir>\groups\README\` 파일을 직접 고치지 않는다.
 - **기본값 변경**: `defaults` + `DEFAULTS_VERSION`을 올리고 `loadConfig`에 `if (v < N)` 이전 코드 추가 → 이 파일의 config 목록.
 - **IPC 추가/삭제**: `main.js` `handle`/`ipcMain.on` · `preload.js` · `renderer.js` 호출부 · 이 파일의 IPC 목록.
@@ -76,7 +76,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 7. **문서를 최신으로 맞춘다 (고칠 때마다, 묻지 않고).** 끝내기 전에 아래를 하나씩 보고, 이번 변경과 다른 내용이 남아 있으면 고친다.
    - 이 파일(CLAUDE.md): 규칙 표, 파일 지도, config·IPC 목록, 폴더 구조, 알려진 한계
    - README 그룹의 README.md: `src/main.js`의 `readmeText()` (사용법, 버튼 표, 커스텀 규칙). AI용 안내 파일은 `pointerText()`
-   - `README.md`: 사용자용 설치·사용법
+   - `README.md`: GitHub 소개. 단순하게 유지한다(사용자 결정). 핵심 기능이나 화면이 바뀌었을 때만 고치고, 스크린샷은 `tools/scenarios/readme-shots.js`로 다시 찍는다
    - 작업일지: `docs/diff/<날짜>.md`
 8. 설치는 사용자에게 먼저 묻는다 (아래 설치 주의).
 
@@ -120,6 +120,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 | 설정이 이어지지 않음 / 두 버전이 동시에 뜸 | `productName` 때문에 userData가 `%APPDATA%\ContextPin`으로 바뀜. main.js 끝에서 `context-pin`으로 고정 |
 | 설치 경로 문서가 틀림 | 설치 폴더 이름은 productName이 아니라 `name`(context-pin) |
 | 자동 실행 경로가 테스트 빌드로 바뀜 | 테스트 실행이 `setLoginItemSettings` 호출. `CONTEXTPIN_USER_DATA`가 있으면 등록 안 함 |
+| 스크린샷이 계속 같은 화면 | 창이 다른 창에 가려지면 그리기를 멈춤. `ui-test.js`에서 `CalculateNativeWinOcclusion`을 끔 |
 | `npm run dist`가 ENOSPC | 디스크 부족. `dist/`를 지우고 다시 |
 
 ## 폴더 구조
@@ -129,11 +130,12 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 ```
 context-pin/
 ├─ CLAUDE.md               ← 이 파일
-├─ README.md               ← 사용자용 설명서
+├─ README.md               ← GitHub 소개 (핵심 기능, 설치)
 ├─ LICENSE                 ← MIT (설치본의 resources/app/에도 들어간다)
 ├─ package.json            ← 의존성 버전 고정, electron-builder 설정 (설치·포터블 둘 다)
 ├─ build-icon.png          ← 설치 파일·exe 아이콘 (256×256, electron-builder가 ico로 변환)
 ├─ docs/diff/              ← 작업일지 (YYYY-MM-DD.md)
+├─ docs/images/            ← README.md 스크린샷 (tools/scenarios/readme-shots.js가 만든다)
 ├─ tools/ui-test.js        ← 화면 확인용 드라이버 (테스트 방법 참고), tools/scenarios/ 에 시나리오
 ├─ tools/verify.js         ← 설치된 exe 검증 + 캡처 ("검증 절차" 참고)
 ├─ tools/clean-dist.js     ← 빌드 뒤 dist/의 이전 버전 exe 자동 삭제
@@ -322,7 +324,6 @@ asar로 되돌리면 커스텀이 안 되므로 README 안내(`readmeText`)도 �
 
 고칠 곳:
 - `npm version <버전> --no-git-tag-version` (`package.json`과 `package-lock.json`을 함께 바꾼다. exe 버전 정보와 출력 파일 이름이 여기서 정해진다)
-- `README.md`의 설치 파일 이름 (설치용·포터블)
 - 이 파일 맨 위의 "현재 버전"
 
 ### GitHub Release 올리기 (사용자가 요청할 때만)

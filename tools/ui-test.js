@@ -43,6 +43,8 @@ fs.mkdirSync(shots, { recursive: true });
 process.env.CONTEXTPIN_USER_DATA = dirs.userData;   // 실제 설정과 분리 + 자동 실행 등록 안 함 + 단일 인스턴스 잠금 분리
 require('../src/main.js');
 const { app, BrowserWindow } = require('electron');
+// 창이 다른 창에 가려지면 Chromium이 그리기를 멈춰서 스크린샷이 이전 화면으로 남는다
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 const lines = [];
 app.whenReady().then(async () => {
