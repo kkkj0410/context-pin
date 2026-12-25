@@ -1,7 +1,7 @@
 // README.md에 넣는 기능별 스크린샷을 다시 찍는다. 결과는 docs/images/*.png 에 바로 덮어쓴다.
 // 경로에 사용자 이름이 보이지 않게 작업 폴더를 공용 폴더로 준다 (이 폴더는 매번 비워진다):
 //   ./node_modules/.bin/electron tools/ui-test.js tools/scenarios/readme-shots.js C:/Users/Public/ContextPin-demo
-// AI CLI는 버전 확인만 하고 대화를 시작하지 않는다.
+// AI CLI는 버전 확인과, 사진 붙여넣기 화면에서 claude -p 한 번만 쓴다. 대화형으로 켜지 않는다.
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -48,6 +48,26 @@ module.exports = {
     }
     t.log(await t.buf('영어 공부'));
     await save('cli');
+
+    // 사진 붙여넣기: 임시 폴더 경로에 사용자 이름이 보이지 않게 바꾸고, 사용자의 클립보드 대신 준비한 사진을 준다
+    const { app, clipboard, ClipboardItem } = require('electron');
+    const temp = path.join(path.dirname(t.userData), 'temp');
+    fs.mkdirSync(temp, { recursive: true });
+    app.setPath('temp', temp);
+    const item = new ClipboardItem({ 'image/png': new Blob([fs.readFileSync(path.join(OUT, 'group-a.png'))], { type: 'image/png' }) });
+    clipboard.read = async () => [item];
+    await t.js(`navigator.clipboard.readText = async () => ''; $('resetBtn').click()`);
+    await t.sleep(1500);
+    t.check('리셋한 터미널', await ready('영어 공부'));
+    await t.type('영어 공부', 'claude --allowedTools Read -p "');
+    await t.sleep(500);
+    await t.js(`pasteInto(terms.get('영어 공부').term, false)`);
+    t.check('사진 경로 입력', await t.waitBuf('영어 공부', 'ContextPin-images'));
+    await t.type('영어 공부', '이 화면에 있는 그룹 이름만 한 줄로 알려줘"\r');
+    let answered = false;
+    for (let i = 0; i < 100 && !answered; i++) { await t.sleep(500); answered = (await t.buf('영어 공부')).split('알려줘"').pop().includes('PS C:'); }
+    t.check('claude 답변', answered && (await t.buf('영어 공부')).split('알려줘"').pop().includes('블로그'));
+    await save('paste');
 
     await t.js(`select('README')`);
     t.check('README 터미널', await ready('README'));

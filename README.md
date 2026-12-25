@@ -27,6 +27,12 @@ claude, codex, opencode, agy 등 PC에 설치해 둔 AI CLI를 터미널에서 �
 
 ![터미널에서 claude, opencode, agy를 실행한 화면](docs/images/cli.png)
 
+### 사진 붙여넣기
+
+화면을 캡처하거나 사진을 복사한 뒤 터미널에서 Ctrl+V를 누르면 사진 경로가 입력됩니다. 이어서 질문을 쓰면 AI가 사진을 보고 답합니다.
+
+![복사한 화면을 붙여넣고 claude에게 물어본 화면](docs/images/paste.png)
+
 ### 기본 입력
 
 `claude`처럼 자주 쓰는 명령을 설정에 적어 두면, 새 터미널이 열릴 때마다 자동으로 실행됩니다.
