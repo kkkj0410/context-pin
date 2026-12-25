@@ -1,7 +1,7 @@
 {
   "name": "context-pin",
   "productName": "ContextPin",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "바탕화면에 박아두는 컨텍스트 그룹 + 터미널(claude, agy 등) 앱",
   "author": "ContextPin",
   "license": "MIT",

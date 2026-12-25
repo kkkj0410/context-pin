@@ -6,8 +6,11 @@ module.exports = {
     B: {}
   },
   config: { lastGroup: 'A' },
+  startWait: 1500,
   async run(t) {
-    t.log('active', await t.js('state.active'), 'readme group made', require('fs').existsSync(require('path').join(t.groupsDir, 'README')));
+    t.check('A 터미널이 뜬다', await t.waitBuf('A', 'PS C:', 20000));
+    t.check('마지막 그룹 A로 시작한다', await t.js('state.active') === 'A');
+    t.check('README 그룹을 만든다', require('fs').existsSync(require('path').join(t.groupsDir, 'README')));
     await t.shot('01-start');
 
     await t.type('A', 'echo MARK_A\r');
@@ -16,7 +19,7 @@ module.exports = {
     await t.sleep(4000);
     await t.js(`select('A')`);
     await t.sleep(800);
-    t.log('A keeps output after B and back', (await t.buf('A') || '').includes('MARK_A'), 'live', await t.js('state.live'));
+    t.check('B에 다녀와도 A의 출력이 남는다', (await t.buf('A') || '').includes('MARK_A'));
 
     await t.js(`openFile('A', groupByName('A').tree.find(i => i.name === 'note.md'))`);
     await t.shot('02-md-preview');

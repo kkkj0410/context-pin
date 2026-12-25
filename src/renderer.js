@@ -105,7 +105,7 @@ function getTerm(key) {
   // t.key는 "그룹 없음" 세션이 새 그룹으로 옮겨질 때 바뀔 수 있다
   t = { key, term, fit, el, exited: false };
   term.onData(d => window.cp.ptyWrite(t.key, d));   // 터미널에 바로 입력
-  // Ctrl+C: 고른 글자가 있으면 복사, 없으면 그대로 터미널로 (실행 중단) / Ctrl+V: 붙여넣기
+  // Ctrl+C: 고른 글자가 있으면 복사, 없으면 그대로 터미널로 (실행 중단) / Ctrl+V: 붙여넣기 (글자가 없고 사진이 있으면 파일 경로)
   term.attachCustomKeyEventHandler(e => {
     if (e.type !== 'keydown') return true;
     const k = e.key.toLowerCase();
@@ -116,13 +116,20 @@ function getTerm(key) {
     }
     if (e.ctrlKey && k === 'v') {
       e.preventDefault();
-      navigator.clipboard.readText().then(x => x && term.paste(x));
+      pasteInto(term, e.repeat);
       return false;
     }
     return true;
   });
   terms.set(key, t);
   return t;
+}
+async function pasteInto(term, repeat) {
+  const text = await navigator.clipboard.readText().catch(() => '');
+  if (text) return term.paste(text);
+  if (repeat) return;   // 누르고 있어도 사진은 한 번만
+  const file = await safe(() => window.cp.pasteImage());
+  if (file) term.paste((/\s/.test(file) ? `"${file}"` : file) + ' ');   // 엔터는 누르지 않는다. 뒤에 질문을 이어 쓴다
 }
 const shownTerm = () => terms.get(shownKey);
 function focusTerm() { const t = shownTerm(); if (t) t.term.focus(); }

@@ -3,7 +3,7 @@
 // 사용법 (저장소 루트에서):
 //   node tools/verify.js <시나리오.js> --install   설치용 exe 빌드 → 설치 → 검증 (정식 검증)
 //   node tools/verify.js <시나리오.js>             이미 설치된 버전으로 검증만
-//   node tools/verify.js <시나리오.js> --exe <exe> [앱 폴더]   다른 exe로 검증 (도구 점검용)
+//   node tools/verify.js <시나리오.js> --exe <exe> [앱 폴더]   설치하지 않고 다른 exe로 확인 ("테스트 절차"는 dist/win-unpacked/ContextPin.exe)
 //
 // - --install은 실행 중인 ContextPin과 그 안의 터미널을 모두 끈다. 켜져 있었으면 끝난 뒤 다시 켠다.
 // - 검증용 앱은 임시 설정·임시 그룹으로 따로 뜬다. 실제 설정과 그룹은 건드리지 않는다.
@@ -91,7 +91,7 @@ const freePort = () => new Promise(ok => { const s = net.createServer().listen(0
   if (!fs.existsSync(exe)) stop('exe가 없습니다: ' + exe);
 
   const lines = [];
-  const work = path.join(os.tmpdir(), 'contextpin-verify');
+  const work = path.join(os.tmpdir(), 'contextpin-verify', path.basename(args[0], '.js'));   // 시나리오마다 따로: 여러 개를 동시에 돌릴 수 있다
   const dirs = prepare(work, scenario);
   const port = await freePort();
   const child = spawn(exe, [...appDir, `--remote-debugging-port=${port}`], { env: { ...process.env, CONTEXTPIN_USER_DATA: dirs.userData }, stdio: 'ignore' });
@@ -111,11 +111,20 @@ const freePort = () => new Promise(ok => { const s = net.createServer().listen(0
       fs.mkdirSync(dir, { recursive: true });
       const time = [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join('-');
       let file = path.join(dir, time + '.png');
-      for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${time}-${i}.png`);   // 같은 초에 두 장이면 덮어쓰지 않는다
-      fs.writeFileSync(file, png);
+      for (let i = 2; ; i++) {   // 같은 초에 두 장이면 덮어쓰지 않는다
+        try { fs.writeFileSync(file, png, { flag: 'wx' }); break; }
+        catch (e) { if (e.code !== 'EEXIST') throw e; file = path.join(dir, `${time}-${i}.png`); }
+      }
       t.log('캡처', name, path.relative(repo, file));
     };
     t = makeT({ js, shot, dirs, lines });
+    // 실제 키 입력 (예: t.ctrl('v')). 창이 뒤에 있어도 포커스가 있는 것처럼 동작하게 한다
+    await cdp.call('Emulation.setFocusEmulationEnabled', { enabled: true });
+    t.ctrl = async k => {
+      const key = { modifiers: 2, key: k, code: 'Key' + k.toUpperCase(), windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) };
+      await cdp.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
+      await cdp.call('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    };
     if (exeAt < 0) {
       const got = JSON.parse(fs.readFileSync(path.join(installDir, 'resources', 'app', 'package.json'), 'utf8')).version;
       t.check(`설치된 버전이 ${version}이다 (${got})`, got === version);

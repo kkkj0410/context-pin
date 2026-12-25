@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('cp', {
   // key: 그룹 이름, '' = 그룹 없음. 그룹마다 터미널이 따로 있다.
   ptyWrite: (key, data) => ipcRenderer.send('pty-write', key, data),
   ptyResize: (key, cols, rows) => ipcRenderer.send('pty-resize', key, cols, rows),
+  pasteImage: () => call('paste-image'),   // 클립보드 사진의 파일 경로, 없으면 null
   onPtyData: fn => ipcRenderer.on('pty-data', (_e, m) => fn(m)),
   onPtyExit: fn => ipcRenderer.on('pty-exit', (_e, m) => fn(m)),
 

@@ -1,7 +1,7 @@
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, screen, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, screen, protocol, net, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 const pty = require('@lydell/node-pty');
 
 const IS_WIN = process.platform === 'win32';
@@ -281,6 +281,10 @@ ContextPin 소스 코드: ${SOURCE_URL}
    - 글 파일(txt, json, 코드 등): 보기·고치기 (자동 저장)
    - 이미지, PDF, 소리, 영상: 미리보기
    - 그 밖의 파일(Word, Excel, 한글 등): 기본 프로그램으로 열기
+
+5. 사진을 보여주고 싶으면 캡처(Win+Shift+S)하거나 사진을 복사한 뒤 터미널에서 **Ctrl+V**를 누릅니다.
+   사진 파일의 경로가 입력되니, 이어서 질문을 쓰면 됩니다. 이미지를 읽을 수 있는 AI여야 합니다.
+   캡처한 사진은 임시 폴더에 저장되고, 7일이 지나면 앱을 켤 때 지워집니다.
 
 ## 버튼
 
@@ -803,6 +807,38 @@ ipcMain.on('pty-resize', (_e, key, cols, rows) => {
   if (s && cols > 0 && rows > 0) { try { s.pty.resize(cols, rows); } catch {} }
 });
 
+// 사진 붙여넣기: 터미널에는 그림을 넣을 수 없어서 파일 경로를 돌려준다. 클립보드에 사진이 없으면 null.
+// 캡처한 사진은 임시 폴더에 저장하고, 탐색기에서 복사한 사진 파일은 원래 경로를 그대로 쓴다.
+const PASTE_DAYS = 7;
+const PASTE_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
+const pasteDir = () => path.join(app.getPath('temp'), 'ContextPin-images');
+handle('paste-image', async () => {
+  const items = await clipboard.read();   // Electron 45: W3C 방식 (readImage, readBuffer는 없어졌다)
+  const blob = async type => { const it = items.find(i => i.types.includes(type)); return it ? it.getType(type) : null; };
+  const uris = await blob('text/uri-list');   // 탐색기에서 복사한 파일. file:// 주소가 한 줄에 하나
+  if (uris) {
+    const first = (await uris.text()).split(/\r?\n/).find(u => u.startsWith('file:'));
+    const file = first && fileURLToPath(first);
+    if (file && PASTE_EXT.test(file) && fs.existsSync(file)) return file;
+  }
+  const img = await blob('image/png');
+  if (!img) return null;
+  fs.mkdirSync(pasteDir(), { recursive: true });
+  const f = path.join(pasteDir(), `paste-${Date.now()}.png`);
+  fs.writeFileSync(f, Buffer.from(await img.arrayBuffer()));
+  return f;
+});
+// 시작할 때 오래된 붙여넣기 사진을 지운다 (앱이 만든 이름만)
+function cleanPastedImages() {
+  let names = [];
+  try { names = fs.readdirSync(pasteDir()); } catch { return; }
+  for (const n of names) {
+    if (!/^paste-\d+\.png$/.test(n)) continue;
+    const f = path.join(pasteDir(), n);
+    try { if (Date.now() - fs.statSync(f).mtimeMs > PASTE_DAYS * 86400000) fs.unlinkSync(f); } catch {}
+  }
+}
+
 handle('group-create', name => {
   if (!config.rootDir) throw new Error('먼저 폴더를 선택하세요.');
   const n = cleanGroupName(name);
@@ -902,6 +938,7 @@ if (!app.requestSingleInstanceLock()) {
     if (config.rootDir && !fs.existsSync(config.rootDir)) config.rootDir = null;
     applyAutoStart();
     ensureSourceBackup();
+    cleanPastedImages();
     initWin32();
     createWindow();
     createTray();

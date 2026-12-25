@@ -5,7 +5,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 사용자는 터미널에서 claude, agy, opencode, codex 같은 AI CLI를 직접 실행한다. 앱은 AI를 직접 부르지 않는다.
 그룹을 고르면 그 그룹 폴더(`groups/<이름>/`)에서 터미널이 새로 열리고, AI는 그 폴더 안에서 시작한다.
 
-- 현재 버전: 0.12.1
+- 현재 버전: 0.13.0
 - 사용자 문서: `README.md` (GitHub 소개: 핵심 기능·스크린샷·설치). 자세한 사용법은 README 그룹(`readmeText()`). 이 파일은 개발용 설명이다.
 
 ## 핵심 설계 원칙
@@ -35,6 +35,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 | 그룹 삭제 (휴지통 아이콘 / 우클릭) | 확인한 뒤 `shell.trashItem`으로 휴지통에 보낸다. 그 그룹의 pty가 있으면 먼저 끈다(폴더 잠금 해제). 지금 쓰는 그룹이었으면 "그룹 없음"으로 간다 (그 터미널이 살아 있으면 그대로 보여준다) |
 | 새 세션 시작 화면 | 빈 터미널과 "claude, agy, opencode 등을 입력해 AI를 시작하세요" 안내만 보여준다. 설정에 기본 입력이 없으면 CLI를 자동으로 실행하지 않는다 |
 | 새 터미널 기본 입력 (0.12.0) | 설정에 적은 명령(예: `claude`)을 터미널이 **새로 뜰 때마다** 실행한다 (앱 시작, 터미널 없는 그룹 선택, 리셋, 다시 열기. "그룹 없음"과 README 그룹도 같다). 살아 있는 터미널로 돌아올 때는 실행하지 않는다. "무효화" 버튼은 내용은 남기고 끄기만 한다. 명령이 끝나면 프롬프트가 남는다 |
+| 터미널에서 Ctrl+V (0.13.0) | 글자가 있으면 글자를 붙인다. 글자가 없고 사진이 있으면 `%TEMP%\ContextPin-images\`에 PNG로 저장하고 **경로**를 입력한다 (엔터는 누르지 않음). 탐색기에서 복사한 사진 파일은 저장하지 않고 원래 경로를 쓴다. 7일 지난 사진은 앱을 켤 때 지운다 |
 | 오른쪽 위 − (줄이기) | 창을 높이 40px 가로 막대로 줄인다. 왼쪽 위 위치와 폭은 그대로. 막대의 ⌄로 원래 크기 |
 | 오른쪽 위 × (닫기) | 앱 종료 (트레이의 종료와 같다). 0.11.0부터 키우기(□) 버튼과 설정의 "ContextPin 종료" 버튼은 없다 (사용자 요청) |
 | 파일 클릭 | 종류별로 모달에서 연다 (아래 renderer.js 참고) |
@@ -51,7 +52,7 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 | `src/renderer.js` (~690) | 테마(`THEMES`, `applyTheme`) · utils(`toast`, `safe`, `groupByName`) · 파일 종류(`fileKind`) · **터미널: 그룹마다 하나**(`terms`, `getTerm`, `showTerm`, `newSession`, `openGroupTerm`) · **state & sidebar**(`refresh`, `render`, `renderTree`, `select`, `deleteGroup`, `onAutoSelected`) · sidebar actions(`chooseRoot`, 새 그룹 창) · 줄이기·창 버튼 · **파일 보기**(`openFile`, `renderPreview`, `saveFile`) · `mdToHtml` · `csvToHtml` · settings(`renderStartup`: 기본 입력) · start |
 | `src/index.html` (~130) | 사이드바(`brand`, `groupList`, `newGroupBtn`) · 헤더(`resetBtn`, `folderBtn`, `.winctl`의 `minBtn`/`closeBtn`) · `#term` · `#readmeBar` · 모달들(`fileModal`, `newGroupModal`, `settingsModal`) · 줄인 막대(`#strip`) |
 | `src/style.css` (~190) | 테마 변수(`body[data-theme=…]`) · 사이드바 · `.term`/`.term-pane` · 모달 · `.file-view`/`.md` · `.strip` · `.readme-bar` |
-| `tools/` | `ui-test.js`(소스로 화면 확인) · `verify.js`(설치된 exe로 검증·캡처) · `clean-dist.js`(빌드 뒤 이전 버전 exe 삭제) · `scenario-lib.js`(둘이 같이 쓰는 격리 폴더·시나리오 도구 `t`) · `scenarios/` |
+| `tools/` | `ui-test.js`(소스로 화면 확인) · `verify.js`(exe로 테스트·검증, 캡처) · `clean-dist.js`(빌드 뒤 이전 버전 exe 삭제) · `scenario-lib.js`(둘이 같이 쓰는 격리 폴더·시나리오 도구 `t`) · `scenarios/` |
 | `src/preload.js` (~40) | `window.cp` API 목록. IPC 채널과 1:1 |
 
 ### 무엇을 바꿀 때 어디를 고치나
@@ -72,13 +73,25 @@ Windows 11용 개인 데스크톱 앱. Electron 기반이다.
 3. `node --check src/main.js src/renderer.js src/preload.js`
 4. `./node_modules/.bin/electron tools/ui-test.js tools/scenarios/smoke.js`. 기능별 시나리오는 `tools/scenarios/`에 새로 만든다 (아래 테스트 방법).
 5. 스크린샷을 눈으로 확인한다 (`%TEMP%\contextpin-ui-test\shots`).
-6. 버전을 올린다 (아래 "버전 올리기"). **exe는 만들지 않는다.** `npm run dist`는 사용자가 직접 하거나, 만들어 달라고 말했을 때나 검증을 요청했을 때만 실행한다 (약 4분, 디스크 여유 2GB 이상 필요, 결과는 `dist/`).
+6. 버전을 올린다 (아래 "버전 올리기"). **exe는 만들지 않는다.** `npm run dist`는 사용자가 직접 하거나, 만들어 달라고 말했을 때나 검증을 요청했을 때만 실행한다. 테스트를 요청받으면 `npm run dist:dir`로 만든다 (약 4분, 디스크 여유 2GB 이상 필요, 결과는 `dist/`).
 7. **문서를 최신으로 맞춘다 (고칠 때마다, 묻지 않고).** 끝내기 전에 아래를 하나씩 보고, 이번 변경과 다른 내용이 남아 있으면 고친다.
    - 이 파일(CLAUDE.md): 규칙 표, 파일 지도, config·IPC 목록, 폴더 구조, 알려진 한계
    - README 그룹의 README.md: `src/main.js`의 `readmeText()` (사용법, 버튼 표, 커스텀 규칙). AI용 안내 파일은 `pointerText()`
    - `README.md`: GitHub 소개. 단순하게 유지한다(사용자 결정). 핵심 기능이나 화면이 바뀌었을 때만 고치고, 스크린샷은 `tools/scenarios/readme-shots.js`로 다시 찍는다
    - 작업일지: `docs/diff/<날짜>.md`
 8. 설치는 사용자에게 먼저 묻는다 (아래 설치 주의).
+
+### 테스트 절차 (사용자가 "테스트해줘"라고 할 때)
+
+사용자가 말하는 테스트는 **수정본 exe를 만들어 새로 실행하고, 기능을 실제로 써 보고, 캡처를 남기는 것**이다 (2026-12-25 사용자 확인).
+`ui-test.js`로 소스를 돌려 본 것만으로 "테스트했다"고 하지 않는다. 테스트 요청에는 exe 빌드가 포함된다. 설치는 포함되지 않는다.
+
+1. `npm run dist:dir`로 `dist/win-unpacked/ContextPin.exe`를 만든다. 안의 소스가 저장소 `src/`와 같은지 `diff -r`로 본다.
+2. `node tools/verify.js tools/scenarios/<기능>.js --exe dist/win-unpacked/ContextPin.exe`로 새 exe를 띄운다. 임시 설정으로 따로 떠서 사용 중인 ContextPin은 꺼지지 않는다.
+3. 고친 기능을 실제로 쓴다. 가짜 값으로 바꾸지 말고 진짜 입력(키, 클립보드, 파일)을 쓴다. 클립보드처럼 사용자 것을 건드리면 백업했다가 되돌린다.
+   AI가 결과를 읽어야 확인되는 기능이면 `claude -p`로 한 번만 물어본다. 대화형으로 켜지 않는다.
+4. 기능이 보이는 화면마다 캡처한다: `out/snapshot/<YYYY-MM-DD>/<HH-MM-SS>.png`. 눈으로 확인하고 **지우지 않는다**.
+5. 통과/실패 항목과 캡처 경로를 사용자에게 알리고 작업일지에 적는다. 못 한 단계가 있으면 숨기지 않고 적는다.
 
 ### 검증 절차 (사용자가 "검증해줘"라고 할 때만)
 
@@ -137,9 +150,9 @@ context-pin/
 ├─ docs/diff/              ← 작업일지 (YYYY-MM-DD.md)
 ├─ docs/images/            ← README.md 스크린샷 (tools/scenarios/readme-shots.js가 만든다)
 ├─ tools/ui-test.js        ← 화면 확인용 드라이버 (테스트 방법 참고), tools/scenarios/ 에 시나리오
-├─ tools/verify.js         ← 설치된 exe 검증 + 캡처 ("검증 절차" 참고)
+├─ tools/verify.js         ← exe 테스트·검증 + 캡처 ("테스트 절차", "검증 절차" 참고)
 ├─ tools/clean-dist.js     ← 빌드 뒤 dist/의 이전 버전 exe 자동 삭제
-├─ out/snapshot/<날짜>/    ← 검증 캡처 (git 제외)
+├─ out/snapshot/<날짜>/    ← 테스트·검증 캡처 (git 제외)
 ├─ dist/                   ← 빌드 결과 (git 제외)
 └─ src/
    ├─ main.js              ← 메인 프로세스: 창, 바탕화면 고정, 트레이, pty, 그룹/파일, IPC
@@ -243,7 +256,7 @@ context-pin/
 
 - **invoke (응답 있음)**
     - 상태·폴더: `state`, `choose-root`, `restore`
-    - 세션: `select`, `session-start`
+    - 세션: `select`, `session-start`, `paste-image`
     - 그룹·파일: `group-create`, `group-delete`, `read`, `write`, `open-file`, `open-folder`
     - 설정·창: `set-theme`, `set-locked`, `set-opacity`, `set-settings`, `set-collapsed`, `snap-right`, `win-close`
 - **renderer → main (send)**: `pty-write`, `pty-resize`
@@ -256,7 +269,7 @@ context-pin/
 - xterm.js 6과 addon-fit을 쓴다. 그룹마다 xterm 하나(`terms` Map, `getTerm`/`showTerm`/`disposeTerm`). `#term` 안에 `.term-pane`을 겹쳐 두고 지금 그룹 것만 `visibility: visible`.
     - `display:none`이 아니라 visibility로 숨긴다. 숨긴 동안에도 크기가 유지돼 돌아왔을 때 fit이 어긋나지 않게.
     - 리셋(`newSession`)은 지금 그룹 xterm만 `reset()` 후 `session-start`. 테마·글자 크기는 모든 xterm에 적용한다.
-- 키 처리: Ctrl+C는 선택한 글자가 있으면 복사하고, 없으면 터미널로 보낸다. Ctrl+V는 `term.paste`.
+- 키 처리: Ctrl+C는 선택한 글자가 있으면 복사하고, 없으면 터미널로 보낸다. Ctrl+V는 `pasteInto`: 글자는 `term.paste`, 글자가 없으면 `paste-image`가 돌려준 사진 경로(공백이 있으면 따옴표).
 - 테마: `THEMES` 배열에 8색(빨주노초파남보검)이 있다. `applyTheme`이 `body[data-theme]`과 xterm 색을 함께 바꾼다.
     - CSS 색은 `style.css`의 변수(`--accent`, `--bg`, `--side` 등)로 정한다. black만 어두운 테마다.
 - 사이드바 트리: 선택한 그룹만 펼친다. 하위 폴더를 펼친 상태는 `openDirs`에 둔다.
